@@ -5,7 +5,7 @@ import { Surfer, LOOKS, DEFAULT } from './surfer.js';
 import { Spray, Trail } from './effects.js';
 import { Ride } from './ride.js';
 import { SPOTS } from './spots.js';
-import { initTouch, readInput, input } from './input.js';
+import { initTouch, readInput, input, resetZoom } from './input.js';
 import { startAudio, setSound, sound, mix, splash } from './audio.js';
 import * as music from './music.js';
 import { Room, cleanCode, cleanName, TIMES, MAX } from './net.js';
@@ -81,7 +81,7 @@ function flyPoints(pts) { // o valor sai do nome da manobra e voa até o placar
   f.animate([{ transform: `translate(${x0}px,${y0}px) scale(.7)`, opacity: 0 }, { transform: `translate(${x0}px,${y0 + 6}px) scale(1.15)`, opacity: 1, offset: .22 }, { transform: `translate(${x0}px,${y0 + 6}px) scale(1)`, opacity: 1, offset: .42, easing: 'cubic-bezier(.5,0,.8,.5)' }, { transform: `translate(${x1}px,${y1}px) scale(.6)`, opacity: .3 }], { duration: 820 }).onfinish = () => { f.remove(); pop(); };
 }
 const CALLS = {
-  strong: ['Que pressão!', 'Moeu o lip!', 'Jogou água pra todo lado!', 'Surf de gente grande!'], air: ['Tá voando!', 'Decolou!', 'Aterrissou limpo!'], tube: ['Saiu seco!', 'Tubaço!', 'Visão de dentro!'], grab: ['Que grab!', 'Segurou bonito!', 'Mão na borda, estilo puro!'], float: ['Por cima de tudo!', 'Passou voando no lip!'], round: ['Linha clássica!', 'Desenhou bonito!'],
+  strong: ['Que pressão!', 'Moeu o lip!', 'Jogou água pra todo lado!', 'Surf de gente grande!'], air: ['Tá voando!', 'Decolou!', 'Aterrissou limpo!'], tube: ['Saiu seco!', 'Tubaço!', 'Visão de dentro!'], sup: ['Já era, esquece!', 'É um pássaro? É um avião?', 'Voou de verdade!'], club: ['Rodou no lip!', 'Batida rodando, tá irado!'], grab: ['Que grab!', 'Segurou bonito!', 'Mão na borda, estilo puro!'], float: ['Por cima de tudo!', 'Passou voando no lip!'], round: ['Linha clássica!', 'Desenhou bonito!'],
   streak: { 3: 'Tá quebrando!', 5: 'Destruindo a onda!', 7: 'Ninguém segura!', 10: 'Surf de outro planeta!' },
 };
 function trick(t, r) {
@@ -89,7 +89,7 @@ function trick(t, r) {
   const pts = Math.max(10, Math.round(t.pts / (1 + rep * .5) * mult() / 10) * 10); addScore(pts);
   say(t.name, combo.length > 1 ? multTxt() : '', t.strong); flyPoints(pts);
   const st = CALLS.streak[combo.length];
-  if (st) hype(st); else if (/Indy|Método/.test(t.name)) hype(pick(CALLS.grab)); else if (/^Aéreo/.test(t.name)) hype(pick(CALLS.air)); else if (t.name === 'Floater') hype(pick(CALLS.float)); else if (t.name === 'Tubo') hype(pick(CALLS.tube)); else if (/roundhouse/.test(t.name)) hype(pick(CALLS.round)); else if (t.strong) hype(pick(CALLS.strong));
+  if (st) hype(st); else if (/Superman/.test(t.name)) hype(pick(CALLS.sup)); else if (/Indy|Método|Double/.test(t.name)) hype(pick(CALLS.grab)); else if (t.name === 'Club Sandwich') hype(pick(CALLS.club)); else if (/^Aéreo/.test(t.name)) hype(pick(CALLS.air)); else if (t.name === 'Floater') hype(pick(CALLS.float)); else if (t.name === 'Tubo') hype(pick(CALLS.tube)); else if (/roundhouse/.test(t.name)) hype(pick(CALLS.round)); else if (t.strong) hype(pick(CALLS.strong));
 }
 function milestones() { // comemora marcas redondas e recorde
   const old = best[spot.id] || 0; if (!beat && old > 0 && score > old) { beat = true; hype('Sua melhor sessão nesse pico!'); return; }
@@ -99,13 +99,14 @@ const REASON = { lip: ['O lip te amassou', 'O lip caiu na cabeça'], foam: ['A e
 function onEvent(e, r) {
   if (e === 'launch') { spray.burst(r.pos, 30, 2.6, { x: -3, y: 4, z: -1 }); splash(.6); }
   if (e === 'float') { spray.burst(r.pos, 36, 2, { x: -4, y: 3, z: 1 }); splash(.6); }
+  if (e === 'spin') { spray.burst(r.pos, 60, 3, { x: -5, y: 5, z: -1 }); splash(.8); shake = Math.max(shake, .18); }
   if (e === 'drop') splash(.4);
   if (e === 'splat') { spray.burst(tmp.copy(r.pos).addScaledVector(r.fwd, -.8), 80, 3.4, { x: -6, y: 4.5, z: 2.5 }); shake = .5; splash(1); }
   if (e === 'land') { spray.burst(r.pos, 40, 2.2, { x: -4, y: 2.5, z: 1 }); shake = .25; splash(.8); }
   if (e === 'bottom') { spray.burst(r.pos, Math.round(14 + 26 * r.bt), 1.6, { x: -5, y: 1.6, z: 3 }); splash(.3 + r.bt * .3); }
   if (e === 'trick') {
     const t = r.trick; if (playing && (!heat || (!warming() && !room.over))) { trick(t, r); if (heat) room.sendTrick(t.name, t.pts); }
-    if (/Batida|Snap|Rasgada|Cutback/.test(t.name)) { spray.burst(tmp.copy(r.pos).addScaledVector(r.fwd, -.6), Math.round(30 + 90 * t.power), 2.2 + 2.4 * t.power, { x: -5 - r.fwd.x * 2, y: 3.6 + 2.5 * t.power, z: -r.fwd.z * 3 }); splash(.5 + t.power * .5); shake = Math.max(shake, .12 + t.power * .2); }
+    if (/Batida|Snap|Rasgada|Cutback|Club/.test(t.name)) { spray.burst(tmp.copy(r.pos).addScaledVector(r.fwd, -.6), Math.round(30 + 90 * t.power), 2.2 + 2.4 * t.power, { x: -5 - r.fwd.x * 2, y: 3.6 + 2.5 * t.power, z: -r.fwd.z * 3 }); splash(.5 + t.power * .5); shake = Math.max(shake, .12 + t.power * .2); }
   }
   if (e === 'fall') { spray.burst(r.pos, 90, 4, { x: -4, y: 4, z: 1 }); shake = .6; splash(1); say('Vaca!', pick(REASON[r.why])); combo = []; saveBest(); }
 }
@@ -167,11 +168,12 @@ function hud() {
   $('kmh').textContent = Math.round(ride.v * 3.6); $('rhythm').style.transform = `scaleX(${ride.rhythm.toFixed(3)})`; shown = score - shown < 1 ? score : shown + (score - shown) * .13; $('score').textContent = fmt(shown); $('left').style.transform = `scaleX(${combo.length ? Math.max(0, comboT / COMBO).toFixed(3) : 0})`;
   $('tube').classList.toggle('show', ride.inTube && ride.tube > .3); $('tube').classList.toggle('risk', ride.hang > .08); $('tubeT').textContent = ride.tube.toFixed(1).replace('.', ',');
   const txt = combo.length > 1 ? combo.slice(-4).join(' + ') + '  ' + multTxt() : ''; if ($('combo').textContent !== txt) $('combo').textContent = txt;
+  const gl = ride.state === 'air' ? 'Grab' : '360'; if ($('bGrab').textContent !== gl) $('bGrab').textContent = gl;
   $('flash').style.opacity = flash;
 }
 
 // ---------- telas ----------
-function start() { startAudio(); body.classList.remove('ended'); playing = true; setPause(false); score = shown = 0; combo = []; mark = 0; beat = false; $('hype').classList.remove('go'); ride.reset(); trail.clear(); camInit = true; tubeCam = 0; flash = .7; msg.classList.remove('go'); body.classList.add('playing'); frameMenu(); document.activeElement?.blur(); }
+function start() { startAudio(); resetZoom(); body.classList.remove('ended'); playing = true; setPause(false); score = shown = 0; combo = []; mark = 0; beat = false; $('hype').classList.remove('go'); ride.reset(); trail.clear(); camInit = true; tubeCam = 0; flash = .7; msg.classList.remove('go'); body.classList.add('playing'); frameMenu(); document.activeElement?.blur(); }
 function menu() { saveBest(); playing = heat = false; body.classList.remove('heat'); friends.forEach(f => f.hide()); setPause(false); body.classList.remove('playing'); camInit = true; tubeCam = 0; ride.reset(); trail.clear(); frameMenu(); spots(); $('play').focus(); }
 function setPause(v) { paused = v; if (v) saveBest(); body.classList.toggle('paused', v); if (v) $('resume').focus(); }
 $('play').onclick = () => !room.on ? start() : room.live ? enterHeat(false) : room.go(); $('resume').onclick = () => { setPause(false); document.activeElement?.blur(); }; $('pause').onclick = () => setPause(true); $('quit').onclick = () => { const h = heat; menu(); if (h) showTab('galera'); };
@@ -181,7 +183,7 @@ document.addEventListener('visibilitychange', () => { if (document.hidden && pla
 function spots() {
   $('spots').replaceChildren(...SPOTS.map(s => {
     const b = el('button', 'spot'); b.setAttribute('aria-pressed', s === spot); b.append(el('strong', '', s.name), el('span', '', s.place), el('em', '', `${s.dir === 'esq' ? 'Esquerda' : 'Direita'}, ${s.size}. ${s.about}`));
-    if (best[s.id]) b.append(el('i', '', 'Melhor sessão: ' + fmt(best[s.id]))); b.disabled = room.on && (!room.host || room.live); b.onclick = () => { if (s !== spot) setSpot(s); room.set('spot', s.id); spots(); $('spots').querySelector('[aria-pressed=true]').focus(); }; return b;
+    if (best[s.id]) b.append(el('i', '', 'Melhor sessão: ' + fmt(best[s.id]))); b.disabled = room.on && (!room.host || room.live); b.onclick = () => { if (s !== spot) setSpot(s); room.set('spot', s.id); spots(); pickHud(); if (picking) { showTab('galera'); return $('pickB').focus(); } $('spots').querySelector('[aria-pressed=true]').focus(); }; return b;
   }));
 }
 function editor() {
@@ -191,7 +193,7 @@ function editor() {
     key('stance', 'Base', [{ t: 'Regular', v: 'regular' }, { t: 'Goofy', v: 'goofy' }]), key('skin', 'Pele', sw('skin')), key('hairStyle', 'Cabelo', [{ t: 'Curto', v: 'curto' }, { t: 'Longo', v: 'longo' }]), key('hair', 'Cor do cabelo', sw('hair')),
     key('shorts', 'Bermuda', sw('shorts')), key('top', 'Lycra', sw('top')), key('art', 'Prancha', ['Faixas', 'Diagonal', 'Sol', 'Xadrez'].map(t => ({ t }))), key('boardA', 'Cor da prancha', sw('boardA')), key('boardB', 'Cor do desenho', sw('boardB')));
 }
-function showTab(t) { tab = t; document.querySelectorAll('[data-tab]').forEach(x => x.setAttribute('aria-selected', x.dataset.tab === t)); document.querySelectorAll('.panel').forEach(p => p.hidden = p.id !== 'p-' + t); }
+function showTab(t) { tab = t; picking = false; body.classList.toggle('multi', t === 'galera'); document.querySelectorAll('[data-tab]').forEach(x => x.setAttribute('aria-selected', x.dataset.tab === t)); document.querySelectorAll('.panel').forEach(p => p.hidden = p.id !== 'p-' + t); }
 document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => showTab(b.dataset.tab));
 
 // ---------- bateria com a galera ----------
@@ -213,7 +215,7 @@ function signal(x, id, full) {
 }
 function rankHud() {
   if (!heat) return; const now = performance.now(), list = room.players.map(p => ({ ...p, score: p.id === room.me ? score : p.score })).sort((a, b) => b.score - a.score || a.slot - b.slot);
-  $('rank').replaceChildren(...list.map((p, i) => { const li = el('li', p.id === room.me ? 'me' : ''), f = feed.get(p.id); li.append(el('b', '', i + 1), el('span', '', f && f.t > now ? f.x : p.n), signal(el('small'), p.id), el('em', '', fmt(p.score))); return li; }));
+  $('rank').replaceChildren(...list.map((p, i) => { const li = el('li', p.id === room.me ? 'me' : ''), f = feed.get(p.id); const who = el('span', '', p.n); who.append(el('i', '', f && f.t > now ? f.x : '')); li.append(el('b', '', i + 1), who, signal(el('small'), p.id), el('em', '', fmt(p.score))); return li; }));
   const left = Math.min(room.dur, room.left); $('clock').textContent = room.free ? 'Livre' : clock(Math.ceil(left)); $('clock').classList.toggle('hot', !room.free && left <= 10);
   const mine = list.findIndex(p => p.id === room.me), n = Math.ceil(room.left - room.dur);
   if (n > 0) { if (n < count && n <= 3) { count = n; hype(String(n)); } return; }
@@ -234,12 +236,15 @@ function syncFriends() {
   for (const [id, f] of friends) if (id === room.me || !ids.has(id)) { f.remove(); friends.delete(id); }
   for (const p of room.players) if (p.id !== room.me) { const f = friends.get(p.id); if (!f) { const nf = new Friend(scene, $('tags'), p); friends.set(p.id, nf); renderer.compile(nf.surfer.group, cam, scene); } else f.set(p); }
 }
+let picking = false; // veio do "Trocar" da aba Multiplayer: depois de escolher o pico, volta para ela
+function pickHud() { $('pickN').textContent = spot.name; $('pickP').textContent = `${spot.place}. ${spot.dir === 'esq' ? 'Esquerda' : 'Direita'}, ${spot.size}`; $('pickB').hidden = room.on && (!room.host || room.live); }
+$('pickB').onclick = () => { showTab('pico'); picking = true; $('spots').querySelector('[aria-pressed=true]')?.focus(); };
 function galera() {
   syncFriends(); $('out').hidden = room.on; $('in').hidden = !room.on;
   const b = $('play'); b.disabled = room.on && !room.host && !room.live; b.textContent = !room.on ? 'Bora dropar' : room.live ? (room.player(room.me)?.score ? 'Voltar pra bateria' : 'Entrar na bateria') : room.host ? (room.players.length > 1 ? 'Começar pra todo mundo' : 'Começar sozinho') : 'Esperando começar';
   body.classList.toggle('inRoom', room.on); if (room.on) body.classList.remove('invite');
-  if (!room.on) { body.classList.remove('dono'); return spots(); } const s = SPOTS.find(x => x.id === room.spot); if (s && s !== spot && !playing) setSpot(s); spots();
-  $('code').textContent = room.code; $('where').textContent = `${spot.name}, ${room.free ? 'tempo livre' : room.dur / 60 + ' minutos'}`;
+  if (!room.on) { body.classList.remove('dono'); pickHud(); return spots(); } const s = SPOTS.find(x => x.id === room.spot); if (s && s !== spot && !playing) setSpot(s); spots(); pickHud();
+  $('code').textContent = room.code; $('where').textContent = room.free ? 'Bateria de tempo livre' : `Bateria de ${room.dur / 60} minutos`;
   const n = room.players.length, boss = room.player('h')?.n || 'quem criou a sala';
   $('waitT').textContent = room.live ? 'A bateria tá rolando. Entra aí!' : room.host ? (n > 1 ? 'Quando a galera toda estiver aqui, solta a bateria.' : 'Manda o link e espera a galera aparecer aqui.') : `${boss} vai soltar a bateria. Começa pra todo mundo junto.`;
   $('who').replaceChildren(...room.players.map(p => { const li = el('li'), dot = el('u'); dot.style.background = LOOKS.shorts[p.look.shorts]; li.append(dot, el('span', '', p.n)); if (p.id === room.me) li.append(el('i', '', 'você')); else if (p.id === 'h') li.append(el('i', '', 'criou a sala')); const s = el('small'); s.dataset.id = p.id; li.append(signal(s, p.id, true)); return li; }), ...(n < MAX ? [el('li', 'free', n === MAX - 1 ? '1 vaga' : `${MAX - n} vagas`)] : []));

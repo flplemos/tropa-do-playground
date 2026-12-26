@@ -202,17 +202,20 @@ export class Surfer {
     const U = this.U.copy(BU).lerp(UP, .3).addScaledVector(side, lean * .30).normalize(), toe = V().copy(side).multiplyScalar(-sg); // toe = lado dos dedos do pé
     const mixv = (...a) => { const v = V(); for (let i = 0; i < a.length; i += 2) v.addScaledVector(a[i], a[i + 1]); return v; };
     // pés: o de trás em cima das quilhas, o da frente logo depois do meio
-    const fF = at(.27, .115, .02 * sg), fB = at(-.47, .125, .02 * sg), bob = Math.sin(T * 5.1) * .008 + Math.sin(T * 2.7) * .008;
-    const pel = V().copy(fF).lerp(fB, .5).addScaledVector(U, (.70 - cr * .33 - s.grab * (s.grabKind === 'Método' ? .2 : .1) + bob) * S).addScaledVector(toe, (-.07 - cr * .09) * S).addScaledVector(F, -cr * .03);
+    const kind = s.grabKind, pig = sg < 0 ? tb : 0, // tubo de backside: agacha e segura a borda
+       met = kind === 'Método' ? s.grab : 0, sup = kind === 'Superman' ? s.grab : 0, fF = at(.27, .115, .02 * sg), fB = at(-.47, .125, .02 * sg), bob = Math.sin(T * 5.1) * .008 + Math.sin(T * 2.7) * .008;
+    const pel = V().copy(fF).lerp(fB, .5).addScaledVector(U, (.70 - cr * .33 - s.grab * (kind === 'Método' || kind === 'Double Grab' ? .2 : .1) - pig * .15 + bob) * S).addScaledVector(toe, (-.07 - cr * .09) * S).addScaledVector(F, -cr * .03);
+    if (sup) { pel.lerp(at(-.52, .40, 0), sup); fF.lerp(at(-1.30, .50, -.10 * sg), sup); fB.lerp(at(-1.34, .46, .10 * sg), sup); } // Superman: corpo esticado atrás da prancha
     // tronco aberto para a frente da prancha, girando junto com a curva
     const open = (sg > 0 ? .62 : .82) + tb * .12, cd = mixv(toe, Math.cos(open), F, Math.sin(open), side, lean * .34, F, sl * -.12);
-    const tor = mixv(U, 1, toe, .05 + cr * .34 + (s.grabKind === 'Método' ? -.95 : .45) * s.grab, F, .14 + cr * .14 + (s.grabKind === 'Método' ? .4 * s.grab : 0), side, lean * .1).normalize();
-    cd.addScaledVector(tor, -cd.dot(tor)).normalize(); const sx = V().crossVectors(cd, tor); // ombro direito
-    const hd0 = mixv(toe, .85, F, .45, side, lean * .4), hU = mixv(U, 1, toe, .1).normalize();
+    const tor = mixv(U, 1, toe, .05 + cr * .34 + kind === 'Double Grab' ? .3 * s.grab : met * -.95 + (kind === 'Indy' ? .45 * s.grab : 0) + pig * .6, F, .14 + cr * .14 + met * .4 + (kind === 'Double Grab' ? .5 * s.grab : 0), side, lean * .1).normalize();
+    if (sup) tor.lerp(mixv(F, 1, U, .12), sup).normalize();
+    if (sup) cd.lerp(mixv(U, -1, F, .1), sup * .97); cd.addScaledVector(tor, -cd.dot(tor)).normalize(); const sx = V().crossVectors(cd, tor); // ombro direito
+    const hd0 = mixv(toe, .85, F, .45, side, lean * .4), hU = mixv(U, 1, toe, .1).normalize(); if (sup) { hU.lerp(F, sup * .97).normalize(); hd0.lerp(mixv(U, -1), sup * .97); hd0.addScaledVector(hU, -hd0.dot(hU)).normalize(); }
     this.bone('hips', pel, hU, hd0);
     const sp = mixv(pel, 1, hU, .065 * S), ch = mixv(sp, 1, tor, .155 * S), nk = mixv(ch, 1, tor, .31 * S);
     this.bone('spine', sp, mixv(hU, .4, tor, .6), mixv(hd0, .5, cd, .5)); this.bone('chest', ch, tor, cd);
-    const look = mixv(F, 1, side, lean * .55, UP, -.1 - (s.air ? .25 : 0), cd, .25).normalize(), hu = mixv(U, .6, UP, .4, tor, .15); this.bone('head', nk, hu, look);
+    const look = mixv(F, 1, side, lean * .55, UP, -.1 - (s.air ? .25 : 0), cd, .25 * (1 - sup)).normalize(), hu = mixv(U, .6, UP, .4, tor, .15); this.bone('head', nk, hu, look);
     this.mid.copy(ch); this.chestQ.setFromRotationMatrix(_m.makeBasis(sx, tor, V().copy(cd).negate())); const tq = THREE.MathUtils.clamp(-lean * sg, -1, 1); // tq > 0: curva para o lado dos dedos
     const e = V(), hx = V().crossVectors(hd0, hU).normalize();
     for (const [n, m] of [['R', 1], ['L', -1]]) {
@@ -229,7 +232,9 @@ export class Surfer {
       wt.forEach((w, i) => { const p = P[i]; hx0 += (p[0] - hx0) * w; hy0 += (p[1] - hy0) * w; hz0 += (p[2] - hz0) * w; });
       h.lerp(_x.set(hx0, hy0 + sway, hz0), s.snap ? 1 : 1 - Math.exp(-dt * 6.5));
       const hand = mixv(sh, 1, sx, m * h.x * S, tor, h.y * S, cd, h.z * S);
-      if (s.grab > .01 && isF === (s.grabKind === 'Método')) hand.lerp(isF ? at(.02, .09, .235 * sg) : at(-.06, .09, -.235 * sg), s.grab); // mão na borda
+      // mão na borda: nos grabs do aéreo e, sozinha, no tubo de costas para a onda (mão de trás na borda de fora)
+      const both = kind === 'Double Grab' || sup > 0, hold = Math.max(s.grab * (both || isF === (kind === 'Método') ? 1 : 0), !isF ? pig : 0);
+      if (hold > .01) hand.lerp(sup ? at(.16, .09, (isF ? .22 : -.22) * sg) : isF ? at(.02, .09, .235 * sg) : at(-.06, .09, -.235 * sg), hold);
       this.joint(sh, hand, LEN.up, LEN.fore, mixv(sx, m * .55, tor, -.75, cd, -.4), e);
       // cada osso só balança a partir do osso anterior, sem rodar em torno de si: é o que evita a torção
       const q = this.chestQ.clone(); this.swingBone('up' + n, sh, mixv(e, 1, sh, -1), q); this.swingBone('fore' + n, e, mixv(hand, 1, e, -1), q); this.swingBone('hand' + n, hand, mixv(hand, 1, e, -1), q);

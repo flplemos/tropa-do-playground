@@ -1,5 +1,5 @@
 // Teclado e toque viram os mesmos comandos:
-//   steer: -1 esquerda, +1 direita · brake: seta para baixo · grab: seta para cima (no aéreo)
+//   steer: -1 esquerda, +1 direita · brake: seta para baixo · grab: seta para cima (360 no lip, grab no aéreo)
 export const input = { steer: 0, brake: false, grab: false, touch: matchMedia('(pointer: coarse)').matches };
 const keys = new Set(), MAP = { ArrowLeft: 'l', KeyA: 'l', ArrowRight: 'r', KeyD: 'r', ArrowUp: 'g', KeyW: 'g', Space: 'g', ArrowDown: 'd', KeyS: 'd' };
 const btn = { d: false, g: false }; let stick = 0;
@@ -28,4 +28,13 @@ export function readInput() {
   input.steer = Math.max(-1, Math.min(1, (has('r') ? 1 : 0) - (has('l') ? 1 : 0) + stick));
   input.brake = has('d') || btn.d; input.grab = has('g') || btn.g;
   return input;
+}
+
+// Safari do iPhone ignora o "sem zoom" da página: dois toques rápidos ou dois dedos davam zoom e ele não voltava.
+const zoomed = () => (window.visualViewport?.scale || 1) > 1.02; let lastTap = 0;
+document.addEventListener('touchend', e => { const n = Date.now(), quick = n - lastTap < 400; lastTap = n; if (quick && e.cancelable && !e.target.closest?.('button,input,a')) e.preventDefault(); }, { passive: false });
+document.addEventListener('dblclick', e => e.preventDefault());
+for (const k of ['gesturestart', 'gesturechange']) document.addEventListener(k, e => { if (!zoomed()) e.preventDefault(); }, { passive: false }); // se já estiver com zoom, deixa a pessoa desfazer
+export function resetZoom() { // se mesmo assim ficou com zoom, volta ao normal ao entrar na onda
+  if (!zoomed()) return; const m = document.querySelector('meta[name=viewport]'), c = m.content; m.content = c + ',minimum-scale=1'; setTimeout(() => m.content = c, 300);
 }

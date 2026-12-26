@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="pt-BR"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover,user-scalable=no">
 <meta name="theme-color" content="#0b3a4a"><title>Tropa do Playground - Surf Game</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:ital,wdth,wght@0,100..125,400..900;1,100..125,400..900&display=swap" rel="stylesheet">
@@ -11,6 +11,7 @@ html,body{height:100%;overflow:hidden;background:#0b3a4a;color:#fff;font-family:
 .lay{position:fixed;inset:0;pointer-events:none;padding:max(22px,env(safe-area-inset-top)) max(26px,env(safe-area-inset-right)) max(22px,env(safe-area-inset-bottom)) max(26px,env(safe-area-inset-left))}
 #flash{background:#e9f6f7;opacity:0}
 
+button,input,a{touch-action:manipulation}.touch :is(.field,#ytUrl){font-size:16px}
 button{font:inherit;color:inherit;border:0;background:none;cursor:pointer;pointer-events:auto}
 .cta{background:#ff5a36;color:#1c0a04;font-weight:800;font-size:20px;padding:15px 34px;border-radius:6px;transition:background .15s}
 .cta:disabled{opacity:.6;cursor:default}#warn:empty{display:none}#menu #warn{color:#ffd9a8;font-weight:600}.cta:hover{background:#ff7a5b}.cta:active{background:#e94a28}
@@ -75,10 +76,13 @@ h1{font-size:clamp(34px,5.6vw,62px);line-height:.95;font-weight:900;font-stretch
 #tags{position:absolute;inset:0;overflow:hidden}.tag{position:absolute;left:0;top:0;font-size:13px;font-weight:700;white-space:nowrap;opacity:0;will-change:transform}
 #rank,#endL,#who{list-style:none;padding:0}.net{font-size:12px;font-weight:600;opacity:.85;font-variant-numeric:tabular-nums;white-space:nowrap}.net.bad{color:#ffc2ae;opacity:1;background:#04222fb0;border-radius:4px;padding:1px 5px}#who .net{margin-left:8px}#speed .net{font-size:12px;margin:0}
 #rank{margin-top:12px;width:220px;display:grid;gap:4px;font-size:14px}#rank li,#endL li{display:flex;gap:8px;align-items:baseline}#rank b{width:12px}#rank span,#endL span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#rank em,#endL em{font-style:normal;font-weight:700;font-variant-numeric:tabular-nums}#rank .me,#endL .me{color:#ffd9a0;font-weight:750}
+#rank i{display:block;height:14px;font-style:normal;font-size:12px;font-weight:600;line-height:14px;overflow:hidden;text-overflow:ellipsis}#rank{gap:2px}
 #clock{font-size:22px;font-weight:800;font-variant-numeric:tabular-nums;margin-top:8px}#clock.hot{color:#ffb199}body:not(.heat) :is(#rank,#clock,.inHeat),.heat .solo{display:none}
 body:not(.dono) .finish{display:none}
 #endS{display:none;flex-direction:column;align-items:center;justify-content:center;gap:20px;background:#04222fd0;pointer-events:auto;z-index:6}.ended #endS{display:flex}#endS h2{font-size:clamp(30px,6vw,52px);font-weight:900;font-stretch:120%;font-style:italic;text-align:center}#endL{width:min(340px,80vw);display:grid;gap:8px;font-size:19px}
-#p-galera{font-size:15px;line-height:1.45}#p-galera[hidden]{display:none}#out,#in{display:grid;gap:12px;justify-items:start}#out[hidden],#in[hidden],#times[hidden]{display:none}#inviteF{display:none;gap:12px;justify-items:start}.invite #inviteF{display:grid}.invite :is(.tabs,#out,.foot){display:none}.lead,#waitT{font-size:17px;font-weight:650}#who .free{color:#d3e7e9;font-weight:500;font-size:14px;padding-left:22px}#who u{display:inline-block;width:14px;height:14px;border-radius:50%;margin-right:8px;vertical-align:-1px}.inRoom .foot p{display:none}
+#p-galera{font-size:15px;line-height:1.45}#p-galera[hidden]{display:none}#out,#in{display:grid;gap:12px;justify-items:start}#out[hidden],#in[hidden],#times[hidden]{display:none}#pick{display:flex;align-items:center;justify-content:space-between;gap:12px;background:#04222f80;border-radius:8px;padding:10px 13px;margin-bottom:14px}#pick div{display:grid;min-width:0}#pick strong{font-size:19px;font-weight:800;font-stretch:112%;line-height:1.25}#pick span{font-size:13.5px;color:#d3e7e9;line-height:1.35}#pickB{flex:none}#pickB[hidden],.invite #pick{display:none}
+.multi:not(.inRoom) .foot{display:none}
+#inviteF{display:none;gap:12px;justify-items:start}.invite #inviteF{display:grid}.invite :is(.tabs,#out,.foot){display:none}.lead,#waitT{font-size:17px;font-weight:650}#who .free{color:#d3e7e9;font-weight:500;font-size:14px;padding-left:22px}#who u{display:inline-block;width:14px;height:14px;border-radius:50%;margin-right:8px;vertical-align:-1px}.inRoom .foot p{display:none}
 :is(#out,#inviteF) label{display:grid;gap:5px;font-weight:650}
 .field{font:inherit;font-weight:500;width:190px;padding:10px 12px;border-radius:6px;border:1.5px solid #ffffff66;background:#04222fa0;color:#fff;user-select:text;-webkit-user-select:text}#codeIn{text-transform:uppercase;width:130px}#joinF{display:flex;align-items:end;gap:8px}#joinF .seg{padding:11px 15px}
 .seg.main{background:#f4f1ea;color:#0a2733;padding:11px 16px;font-weight:750}.seg.main:hover{background:#fff}.seg:disabled,.spot:disabled{opacity:.6;cursor:default}
@@ -87,9 +91,9 @@ body:not(.dono) .finish{display:none}
 @media(max-width:1000px) and (orientation:landscape){#spots{grid-template-columns:1fr}}
 @media(orientation:portrait){#menu{width:100%;padding-left:22px;padding-right:22px}#menu:before{width:100%;top:34%;background:linear-gradient(to top,#04222ff0 40%,#04222f00)}.box{flex:none;height:54%}h1{font-size:clamp(38px,12vw,72px)}.foot{flex-wrap:wrap;gap:12px}#msg{top:118px;flex-wrap:wrap}#hype{top:182px;font-size:16px}#msg b{font-size:22px}#points{right:20px;top:72px}#score{font-size:28px}}
 @media(max-width:560px){.spot{padding:9px 11px}.spot strong{font-size:16px}.row{grid-template-columns:96px 1fr;font-size:14px}.sw{width:31px;height:31px}}
-@media(max-height:460px){.lead,#waitT{font-size:15px}#in,#inviteF{gap:7px}#who{font-size:15px;display:flex;flex-wrap:wrap;gap:2px 16px}#who .free{padding-left:0}#code{font-size:24px}#pauseS{gap:7px}#pauseS h2{font-size:32px}#rank{margin-top:6px;font-size:12.5px;gap:1px;width:190px}#clock{font-size:18px;margin-top:3px}#endS{gap:9px}#endL{font-size:15px;gap:3px}#menu{padding-top:14px;padding-bottom:14px;gap:4px}h1{font-size:25px}h1 span{display:inline}h1 small{font-size:.66em;margin-top:.15em}.box{gap:8px}.cta{padding:10px 24px;font-size:17px}.foot p{flex:1 1 220px;font-size:13px}#msg{top:50px}#hype{top:108px;font-size:15px}#msg b{font-size:21px}#kmh{font-size:40px}#score{font-size:30px}}
+@media(max-height:460px){#rank i{height:12px;font-size:11px;line-height:12px}#pick{padding:6px 11px;margin-bottom:8px}#pick strong{font-size:16px}#pick span{font-size:12.5px}.lead,#waitT{font-size:15px}#in,#inviteF{gap:7px}#who{font-size:15px;display:flex;flex-wrap:wrap;gap:2px 16px}#who .free{padding-left:0}#code{font-size:24px}#pauseS{gap:7px}#pauseS h2{font-size:32px}#rank{margin-top:6px;font-size:12.5px;gap:1px;width:190px}#clock{font-size:18px;margin-top:3px}#endS{gap:9px}#endL{font-size:15px;gap:3px}#menu{padding-top:14px;padding-bottom:14px;gap:4px}h1{font-size:25px}h1 span{display:inline}h1 small{font-size:.66em;margin-top:.15em}.box{gap:8px}.cta{padding:10px 24px;font-size:17px}.foot p{flex:1 1 220px;font-size:13px}#msg{top:50px}#hype{top:108px;font-size:15px}#msg b{font-size:21px}#kmh{font-size:40px}#score{font-size:30px}}
 </style>
-<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js","./src/wave.js":"./src/wave.js?v=25","./src/scene.js":"./src/scene.js?v=25","./src/surfer.js":"./src/surfer.js?v=25","./src/effects.js":"./src/effects.js?v=25","./src/ride.js":"./src/ride.js?v=25","./src/spots.js":"./src/spots.js?v=25","./src/input.js":"./src/input.js?v=25","./src/audio.js":"./src/audio.js?v=25","./src/music.js":"./src/music.js?v=25","./src/net.js":"./src/net.js?v=25","./src/friends.js":"./src/friends.js?v=25"}}</script>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js","./src/wave.js":"./src/wave.js?v=29","./src/scene.js":"./src/scene.js?v=29","./src/surfer.js":"./src/surfer.js?v=29","./src/effects.js":"./src/effects.js?v=29","./src/ride.js":"./src/ride.js?v=29","./src/spots.js":"./src/spots.js?v=29","./src/input.js":"./src/input.js?v=29","./src/audio.js":"./src/audio.js?v=29","./src/music.js":"./src/music.js?v=29","./src/net.js":"./src/net.js?v=29","./src/friends.js":"./src/friends.js?v=29"}}</script>
 </head><body>
 <canvas id="c"></canvas><div class="lay" id="flash"></div>
 <div class="lay" id="hud"><div id="tags"></div>
@@ -101,9 +105,10 @@ body:not(.dono) .finish{display:none}
 <div class="lay" id="hud2" style="padding:0"><button id="pause" aria-label="Pausar"><i></i></button></div>
 <main id="menu"><h1><span>Tropa do </span><span>Playground</span><small>Surf Game</small></h1>
   <div class="box">
-    <div class="tabs" role="tablist"><button role="tab" data-tab="pico" aria-selected="true">Pico</button><button role="tab" data-tab="galera" aria-selected="false">Galera</button><button role="tab" data-tab="surfista" aria-selected="false">Visual</button><button role="tab" data-tab="musica" aria-selected="false">Som</button></div>
+    <div class="tabs" role="tablist"><button role="tab" data-tab="pico" aria-selected="true">Pico</button><button role="tab" data-tab="galera" aria-selected="false">Multiplayer</button><button role="tab" data-tab="surfista" aria-selected="false">Visual</button><button role="tab" data-tab="musica" aria-selected="false">Som</button></div>
     <div class="panel" id="p-pico"><div id="spots"></div></div>
     <div class="panel" id="p-galera" hidden>
+      <div id="pick"><div><strong id="pickN"></strong><span id="pickP"></span></div><button class="seg" id="pickB">Trocar pico</button></div>
       <form id="inviteF"><p class="lead">Te chamaram pra uma bateria. Bota teu nome e entra na sala.</p><label>Teu nome<input id="nick2" class="field" maxlength="14" autocomplete="off" spellcheck="false"></label>
         <button class="cta" id="enter">Entrar na sala</button><p class="soft">Sala <span id="inviteC"></span></p><button type="button" class="seg" id="alone">Surfar sozinho</button></form>
       <div id="out"><p>Cria uma sala, manda o link e todo mundo surfa a mesma onda. Quem somar mais pontos leva a bateria.</p>
@@ -121,13 +126,13 @@ body:not(.dono) .finish{display:none}
       <div><button class="seg snd"></button></div></div>
     <p id="warn" role="alert"></p>
     <div class="foot"><button class="cta" id="play" disabled>Carregando</button>
-      <p class="k"><kbd>←</kbd> <kbd>→</kbd> viram a prancha. Vai no lip, volta na base e pega velocidade. <kbd>↓</kbd> segura pra entubar. No aéreo, <kbd>↑</kbd> ou <kbd>↓</kbd> dá o grab.</p>
-      <p class="t">Vira com o polegar esquerdo. Vai no lip, volta na base e pega velocidade. Segura pra entubar, Grab no aéreo.</p></div>
+      <p class="k"><kbd>←</kbd> <kbd>→</kbd> viram a prancha. Vai no lip, volta na base e pega velocidade. <kbd>↓</kbd> segura pra entubar. Toca <kbd>↑</kbd> no lip pra rodar. No aéreo, <kbd>↑</kbd> e <kbd>↓</kbd> dão os grabs, e <kbd>↑</kbd> <kbd>↑</kbd> é o Superman.</p>
+      <p class="t">Vira com o polegar esquerdo. Vai no lip, volta na base e pega velocidade. Segura pra entubar. Toca 360 no lip pra rodar. No aéreo, dois toques no Grab é o Superman.</p></div>
   </div></main>
 <div id="dock"><button id="dockX">Tirar o som</button></div>
 <div class="lay" id="pauseS"><h2>Segura aí</h2><p class="inHeat">A bateria continua rolando.</p><button class="cta" id="resume">Voltar pro mar</button><button class="plain finish">Encerrar pra todo mundo</button><button class="plain" id="quit"><span class="solo">Trocar de pico</span><span class="inHeat">Sair da bateria</span></button><button class="plain snd"></button></div>
 <div class="lay" id="endS" role="dialog" aria-labelledby="endT"><h2 id="endT"></h2><ol id="endL"></ol><button class="cta" id="again">Mais uma</button><p id="endW">Quem criou a sala começa a próxima.</p><button class="plain" id="endX">Voltar pra sala</button></div>
 <style>body:not(.playing) #hud2{display:none}</style>
 <script>addEventListener('error',e=>{if(e.target.tagName==='LINK')return;const w=document.getElementById('warn');if(!w.textContent)w.textContent='O jogo não abriu: '+(e.message||'algum arquivo não carregou. Dá uma olhada na internet e recarrega.')},true)</script>
-<script type="module" src="src/main.js?v=25"></script>
+<script type="module" src="src/main.js?v=29"></script>
 </body></html>

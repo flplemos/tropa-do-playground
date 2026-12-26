@@ -206,7 +206,7 @@ export class Surfer {
     const kind = s.grabKind, pig = sg < 0 ? tb : 0, // tubo de backside: agacha e segura a borda
        met = kind === 'Método' ? s.grab : 0, sup = kind === 'Superman' ? s.grab : 0, fF = at(.27, .115, .02 * sg), fB = at(-.47, .125, .02 * sg), bob = Math.sin(T * 5.1) * .008 + Math.sin(T * 2.7) * .008;
     const pel = V().copy(fF).lerp(fB, .5).addScaledVector(U, (.70 - cr * .33 - s.grab * (kind === 'Método' || kind === 'Double Grab' ? .2 : .1) - pig * .15 + bob) * S).addScaledVector(toe, (-.07 - cr * .09) * S).addScaledVector(F, -cr * .03);
-    if (sup) { pel.lerp(at(-.52, .40, 0), sup); fF.lerp(at(-1.30, .50, -.10 * sg), sup); fB.lerp(at(-1.34, .46, .10 * sg), sup); } // Superman: corpo esticado atrás da prancha
+    if (sup) { pel.lerp(at(-.52, .40, 0), sup); fF.lerp(at(-1.33, .47, .085 * sg), sup); fB.lerp(at(-1.29, .52, -.085 * sg), sup); } // Superman: corpo esticado atrás da prancha
     // tronco aberto para a frente da prancha, girando junto com a curva
     const open = (sg > 0 ? .62 : .82) + tb * .12, cd = mixv(toe, Math.cos(open), F, Math.sin(open), side, lean * .34, F, sl * -.12);
     const tor = mixv(U, 1, toe, .05 + cr * .34 + met * -.95 + ({ Indy: .45, 'Double Grab': .3 }[kind] || 0) * s.grab + pig * .6, F, .14 + cr * .14 + met * .4 + (kind === 'Double Grab' ? .5 * s.grab : 0), side, lean * .1).normalize();
@@ -223,10 +223,11 @@ export class Surfer {
       const isF = m === sg; // direito na frente = goofy
       const hip = mixv(pel, 1, hx, m * .088 * S, hU, -.04 * S), foot = isF ? fF.clone() : fB.clone();
       // joelhos para o lado dos dedos; o de trás entra na direção da frente
-      const pole = isF ? mixv(toe, 1, F, .42, U, .15) : mixv(toe, .8, F, .72, U, .15);
+      const pole = isF ? mixv(toe, 1, F, .42, U, .15) : mixv(toe, .8, F, .72, U, .15), fd = mixv(toe, 1, F, isF ? .5 : .12), fu = BU.clone();
+      if (sup) { pole.lerp(mixv(BU, -1), sup); fd.lerp(mixv(F, -1, BU, -.4), sup); fu.lerp(mixv(BU, -1, F, .4), sup); } // pernas juntas, joelho para a prancha e ponta do pé esticada
       this.joint(hip, foot, LEN.thigh, LEN.shin, pole, e);
       this.bone('thigh' + n, hip, mixv(e, 1, hip, -1), pole); this.bone('shin' + n, e, mixv(foot, 1, e, -1), pole);
-      this.bone('foot' + n, foot, mixv(toe, 1, F, isF ? .5 : .12), BU);
+      this.bone('foot' + n, foot, fd, fu);
       // braços: alvo da mão no referencial do peito (para fora, para cima, para a frente), com transição suave
       const sh = mixv(ch, 1, tor, .225 * S, sx, m * .168 * S), P = ARM[isF ? 'front' : 'back'], h = this.hand[isF ? 0 : 1], sway = Math.sin(T * 2.6 + m * 1.4) * .012;
       const wt = [1, Math.max(0, tq), Math.max(0, -tq), Math.min(1, sl * 1.6), tb, s.air]; let hx0 = 0, hy0 = 0, hz0 = 0;

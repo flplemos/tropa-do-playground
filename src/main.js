@@ -168,7 +168,7 @@ function hud() {
   $('kmh').textContent = Math.round(ride.v * 3.6); $('rhythm').style.transform = `scaleX(${ride.rhythm.toFixed(3)})`; shown = score - shown < 1 ? score : shown + (score - shown) * .13; $('score').textContent = fmt(shown); $('left').style.transform = `scaleX(${combo.length ? Math.max(0, comboT / COMBO).toFixed(3) : 0})`;
   $('tube').classList.toggle('show', ride.inTube && ride.tube > .3); $('tube').classList.toggle('risk', ride.hang > .08); $('tubeT').textContent = ride.tube.toFixed(1).replace('.', ',');
   const txt = combo.length > 1 ? combo.slice(-4).join(' + ') + '  ' + multTxt() : ''; if ($('combo').textContent !== txt) $('combo').textContent = txt;
-  const gl = ride.state === 'air' ? 'Grab' : '360'; if ($('bGrab').textContent !== gl) $('bGrab').textContent = gl;
+  const gl = ride.state === 'air' ? 'Grab' : '360'; if ($('bGrab').textContent !== gl) { $('bGrab').textContent = gl; $('bDown').textContent = gl === 'Grab' ? 'Método' : 'Atrasar'; }
   $('flash').style.opacity = flash;
 }
 
@@ -177,7 +177,30 @@ function start() { startAudio(); resetZoom(); body.classList.remove('ended'); pl
 function menu() { saveBest(); playing = heat = false; body.classList.remove('heat'); friends.forEach(f => f.hide()); setPause(false); body.classList.remove('playing'); camInit = true; tubeCam = 0; ride.reset(); trail.clear(); frameMenu(); spots(); $('play').focus(); }
 function setPause(v) { paused = v; if (v) saveBest(); body.classList.toggle('paused', v); if (v) $('resume').focus(); }
 $('play').onclick = () => !room.on ? start() : room.live ? enterHeat(false) : room.go(); $('resume').onclick = () => { setPause(false); document.activeElement?.blur(); }; $('pause').onclick = () => setPause(true); $('quit').onclick = () => { const h = heat; menu(); if (h) showTab('galera'); };
-addEventListener('keydown', e => { if ((e.code === 'Escape' || e.code === 'KeyP') && playing && !e.repeat) setPause(!paused); });
+// ---------- guia de comandos: [manobra, no PC, no celular, dica]
+const GUIDE = [
+  ['Virar', '[←] [→]', 'Arrasta o polegar do lado esquerdo', 'Vai no lip e volta na base: é isso que dá velocidade.'],
+  ['Atrasar pra entubar', 'Segura [↓]', 'Segura [Atrasar]', 'Freia a prancha e espera o lip te cobrir.'],
+  ['Batida, rasgada e cutback', 'Curva forte com [←] [→]', 'Curva forte com o polegar', 'Saem sozinhas, sem botão.'],
+  ['360', 'Um toque no [↑]', 'Um toque no [360]', 'Tem que ser na hora, já pertinho do lip.'],
+  ['Floater', 'Só a direção', 'Só a direção', 'Chega no lip na diagonal, sem virar forte.'],
+  ['Aéreo', 'Só a direção', 'Só a direção', 'Sobe reto pro lip com bastante velocidade.'],
+  ['Girar no aéreo', 'No ar, [←] ou [→]', 'No ar, arrasta o polegar', 'Solta a tempo de pousar reto.'],
+  ['Indy', 'No ar, segura [↑]', 'No ar, segura [Grab]', 'Mão de trás na borda.'],
+  ['Método', 'No ar, segura [↓]', 'No ar, segura [Método]', 'Mão da frente na borda.'],
+  ['Double Grab', 'No ar, [↓] [↓] e segura, ou [↑] e [↓] juntos', 'No ar, dois toques no [Método] e segura', 'As duas mãos na prancha.'],
+  ['Superman', 'No ar, [↑] [↑] e segura', 'No ar, dois toques no [Grab] e segura', 'É o grab que mais vale.'],
+  ['Pausar', '[Esc] ou [P]', 'Botão no canto de cima', ''],
+];
+let helpFrom = null;
+function guide(touch) {
+  document.querySelectorAll('#helpS [data-dev]').forEach(b => b.setAttribute('aria-pressed', (b.dataset.dev === 'cel') === touch));
+  $('helpL').replaceChildren(...GUIDE.map(([n, pc, cel, tip]) => { const li = el('li'), how = el('span'); for (const x of (touch ? cel : pc).split(/(\[[^\]]+\])/)) if (x) how.append(x[0] === '[' ? el('kbd', '', x.slice(1, -1)) : x); li.append(el('b', '', n), how); if (tip) li.append(el('small', '', tip)); return li; }));
+}
+function help(on) { body.classList.toggle('helping', on); if (on) { helpFrom = document.activeElement; guide(isTouch()); $('helpL').scrollTop = 0; $('helpX').focus(); } else helpFrom?.focus(); }
+document.querySelectorAll('.helpB').forEach(b => b.onclick = () => help(true)); $('helpX').onclick = () => help(false);
+document.querySelectorAll('#helpS [data-dev]').forEach(b => b.onclick = () => guide(b.dataset.dev === 'cel'));
+addEventListener('keydown', e => { if (body.classList.contains('helping')) { if (e.code === 'Escape') help(false); return; } if ((e.code === 'Escape' || e.code === 'KeyP') && playing && !e.repeat) setPause(!paused); });
 document.addEventListener('visibilitychange', () => { if (document.hidden && playing) setPause(true); });
 
 function spots() {

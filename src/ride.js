@@ -12,7 +12,7 @@ export class Ride {
       u: 13, q: 11.2, th: .3, v: 11, turn: 0, state: 'surf', t: 0, tube: 0, inTube: false, crouch: .4, air: 0, snap: true, time: 0, events: [],
       rhythm: 0, rise: 0, ext: .45, last: .45, pose: 0,           // embalo de lip e base
       arc: null, bt: 0, btT: 0, cb: null, slide: 0,            // leitura das manobras
-      grab: 0, grabKind: '', tap: 0, sinceP: 9, held: false, twice: false, press: false, absorb: 0, drop: null, hang: 0, lipT: 0,                  // perigo do lip
+      grab: 0, grabKind: '', tap: 0, dry: 0, sinceP: 9, sinceB: 9, heldB: false, twiceB: false, held: false, twice: false, press: false, absorb: 0, drop: null, hang: 0, lipT: 0,                  // perigo do lip
     }); this.place();
   }
   place() { frame(this.u, this.q, this.f); this.pos.copy(this.f.pos); this.setDir(this.th, this.f.normal); }
@@ -22,8 +22,11 @@ export class Ride {
   }
   step(dt, inp, vb) {
     this.events.length = 0; this.time += dt;
-    this.press = !!inp.grab && !this.held; this.held = !!inp.grab; this.tap = Math.max(0, this.tap - dt); this.sinceP += dt; // toque novo no botão de grab
-    if (this.press) { this.twice = this.sinceP < .38; this.sinceP = 0; if (this.state === 'surf') this.tap = .6; } else if (!this.held) this.twice = false;
+    this.press = !!inp.grab && !this.held; this.held = !!inp.grab; this.tap = Math.max(0, this.tap - dt); this.sinceP += dt; this.dry = this.state === 'surf' ? this.dry + dt : 0; // toque novo no botão de grab
+    if (this.press) { this.twice = this.sinceP < .38; this.sinceP = 0; if (this.dry > .3) this.tap = .22; } // o toque só vale na hora: apertar longe do lip ou logo no pouso não guarda um 360 para depois
+    else if (!this.held) this.twice = false;
+    // o mesmo no outro botão, mas os dois toques têm que ser no ar: na onda ele só atrasa
+    this.sinceB += dt; if (inp.brake && !this.heldB) { const fly = this.state === 'air'; this.twiceB = fly && this.sinceB < .38; this.sinceB = fly ? 0 : 9; } else if (!inp.brake) this.twiceB = false; this.heldB = !!inp.brake;
     if (this.state === 'surf') this.surf(dt, inp, vb);
     else if (this.state === 'air') this.fly(dt, inp, vb);
     else if (this.state === 'float') this.float(dt, vb);
@@ -201,7 +204,7 @@ export class Ride {
     this.p0 = this.pos.clone(); this.n0 = this.f.normal.clone(); this.events.push('launch');
   }
   fly(dt, inp, vb) {
-    if (this.tap && !this.held && this.t < .14 && this.sinceP < .24) return this.goSpin(); // era só um toque, solto na hora de decolar: vira a batida rodando
+    if (this.tap && !this.held && this.t < .14) return this.goSpin(); // tocou no lip e soltou bem na hora de decolar: era o 360
     const sup = this.grabKind === 'Superman' ? this.grab : 0;
     this.t += dt * (1 - .35 * sup); const k = Math.min(1, this.t / this.T), arc = 4 * k * (1 - k); // esticado, plana um pouco mais: dá tempo de voltar
     this.spinV += (inp.steer * 7.4 - this.spinV) * (1 - Math.exp(-dt * 7)); this.spin += this.spinV * dt;
@@ -218,8 +221,8 @@ export class Ride {
       const el = Math.asin(clamp(this.fwd.y, -1, 1)), ax = this.a.crossVectors(this.fwd, _Y).normalize(), g = ss(0, 1, sup) * (1.38 - el);
       this.fwd.applyAxisAngle(ax, g); this.up.applyAxisAngle(ax, g); this.pos.y += .75 * ss(0, 1, sup);
     }
-    // grabs: ↑ = Indy (mão de trás) · ↓ = Método (mão da frente) · os dois = Double Grab · ↑ duas vezes e segura = Superman
-    const want = k > .08 && k < .84 ? (this.twice ? (k < .6 ? 'Superman' : '') : inp.grab && inp.brake ? 'Double Grab' : inp.grab ? 'Indy' : inp.brake ? 'Método' : '') : '';
+    // grabs: ↑ = Indy (mão de trás) · ↓ = Método (mão da frente) · os dois, ou ↓ duas vezes e segura = Double Grab · ↑ duas vezes e segura = Superman
+    const want = k > .08 && k < .84 ? (this.twice ? (k < .6 ? 'Superman' : '') : this.twiceB || (inp.grab && inp.brake) ? 'Double Grab' : inp.grab ? 'Indy' : inp.brake ? 'Método' : '') : '';
     if (want && want !== this.grabKind && (this.grab < .3 || want === 'Double Grab')) this.grabKind = want;
     const holding = want && want === this.grabKind; this.grab += ((holding ? 1 : 0) - this.grab) * (1 - Math.exp(-dt * (this.grabKind === 'Superman' ? 8 : 13))); if (this.grabKind === 'Superman') this.grab = Math.min(this.grab, 1 - ss(.58, .9, k)); /* solta sozinho e volta a pisar na prancha antes do pouso */ if (holding) this.grabs[want] = (this.grabs[want] || 0) + dt;
     this.turn = inp.steer * .6; this.crouch = Math.max(.35 + arc * .4, this.grab); this.air = Math.min(1, arc * 1.5);

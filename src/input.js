@@ -17,10 +17,10 @@ export function initTouch(zone, knob, down, grab) {
   const end = e => { if (e.pointerId === id) { id = null; stick = 0; knob.classList.remove('on'); } };
   zone.addEventListener('pointerdown', e => { if (id !== null) return; id = e.pointerId; x0 = e.clientX; zone.setPointerCapture(id); knob.style.left = e.clientX + 'px'; knob.style.top = e.clientY + 'px'; knob.style.setProperty('--x', '0px'); knob.classList.add('on'); });
   zone.addEventListener('pointermove', e => { if (e.pointerId !== id) return; const d = Math.max(-52, Math.min(52, e.clientX - x0)); stick = Math.abs(d) < 5 ? 0 : d / 52; knob.style.setProperty('--x', d + 'px'); });
-  zone.addEventListener('pointerup', end); zone.addEventListener('pointercancel', end);
+  zone.addEventListener('pointerup', end); zone.addEventListener('pointercancel', end); zone.addEventListener('lostpointercapture', end); // se a tela mudar com o dedo apertado, nada fica preso
   for (const [el, k] of [[down, 'd'], [grab, 'g']]) {
     el.addEventListener('pointerdown', e => { btn[k] = true; el.setPointerCapture(e.pointerId); el.classList.add('on'); });
-    for (const n of ['pointerup', 'pointercancel']) el.addEventListener(n, () => { btn[k] = false; el.classList.remove('on'); });
+    for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) el.addEventListener(n, () => { btn[k] = false; el.classList.remove('on'); });
   }
   addEventListener('contextmenu', e => e.preventDefault());
 }

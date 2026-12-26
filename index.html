@@ -95,7 +95,7 @@ body:not(.dono) .finish{display:none}
 @media(max-width:560px){.spot{padding:9px 11px}.spot strong{font-size:16px}.row{grid-template-columns:96px 1fr;font-size:14px}.sw{width:31px;height:31px}}
 @media(max-height:460px){#rank i{height:12px;font-size:11px;line-height:12px}#pick{padding:6px 11px;margin-bottom:8px}#pick strong{font-size:16px}#pick span{font-size:12.5px}.lead,#waitT{font-size:15px}#in,#inviteF{gap:7px}#who{font-size:15px;display:flex;flex-wrap:wrap;gap:2px 16px}#who .free{padding-left:0}#code{font-size:24px}#pauseS{gap:7px}#pauseS h2{font-size:32px}#rank{margin-top:6px;font-size:12.5px;gap:1px;width:190px}#clock{font-size:18px;margin-top:3px}#endS{gap:9px}#endL{font-size:15px;gap:3px}#menu{padding-top:14px;padding-bottom:14px;gap:4px}h1{font-size:25px}h1 span{display:inline}h1 small{font-size:.66em;margin-top:.15em}.box{gap:8px}.cta{padding:10px 24px;font-size:17px}.foot p{flex:1 1 220px;font-size:13px}#msg{top:50px}#hype{top:108px;font-size:15px}#msg b{font-size:21px}#kmh{font-size:40px}#score{font-size:30px}}
 </style>
-<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js","./src/wave.js":"./src/wave.js?v=34","./src/scene.js":"./src/scene.js?v=34","./src/surfer.js":"./src/surfer.js?v=34","./src/effects.js":"./src/effects.js?v=34","./src/ride.js":"./src/ride.js?v=34","./src/spots.js":"./src/spots.js?v=34","./src/input.js":"./src/input.js?v=34","./src/audio.js":"./src/audio.js?v=34","./src/music.js":"./src/music.js?v=34","./src/net.js":"./src/net.js?v=34","./src/friends.js":"./src/friends.js?v=34"}}</script>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js","./src/wave.js":"./src/wave.js?v=39","./src/scene.js":"./src/scene.js?v=39","./src/surfer.js":"./src/surfer.js?v=39","./src/effects.js":"./src/effects.js?v=39","./src/ride.js":"./src/ride.js?v=39","./src/spots.js":"./src/spots.js?v=39","./src/input.js":"./src/input.js?v=39","./src/audio.js":"./src/audio.js?v=39","./src/music.js":"./src/music.js?v=39","./src/net.js":"./src/net.js?v=39","./src/friends.js":"./src/friends.js?v=39"}}</script>
 </head><body>
 <canvas id="c"></canvas><div class="lay" id="flash"></div>
 <div class="lay" id="hud"><div id="tags"></div>
@@ -103,7 +103,7 @@ body:not(.dono) .finish{display:none}
   <div id="points"><div id="score">0</div><small>pontos</small><div id="clock"></div></div>
   <div id="tube">Tubo <span id="tubeT">0,0</span> s</div><div id="msg" role="status"></div><div id="hype" role="status"></div><div id="comboBox"><div id="combo"></div><div id="leftBar"><div id="left"></div></div></div>
 </div>
-<div class="lay" id="pad"><div id="zone"></div><div id="knob"></div><button class="tb" id="bGrab">Grab</button><button class="tb" id="bDown">Segura</button></div>
+<div class="lay" id="pad"><div id="zone"></div><div id="knob"></div><button class="tb" id="bGrab">360</button><button class="tb" id="bDown">Atrasar</button></div>
 <div class="lay" id="hud2" style="padding:0"><button id="pause" aria-label="Pausar"><i></i></button></div>
 <main id="menu"><h1><span>Tropa do </span><span>Playground</span><small>Surf Game</small></h1>
   <div class="box">
@@ -129,13 +129,20 @@ body:not(.dono) .finish{display:none}
       <div><button class="seg snd"></button></div></div>
     <p id="warn" role="alert"></p>
     <div class="foot"><button class="cta" id="play" disabled>Carregando</button>
-      <p class="k"><kbd>←</kbd> <kbd>→</kbd> viram a prancha. Vai no lip, volta na base e pega velocidade. <kbd>↓</kbd> segura pra entubar. Toca <kbd>↑</kbd> no lip pra rodar. No aéreo, <kbd>↑</kbd> e <kbd>↓</kbd> dão os grabs, e <kbd>↑</kbd> <kbd>↑</kbd> é o Superman.</p>
-      <p class="t">Vira com o polegar esquerdo. Vai no lip, volta na base e pega velocidade. Segura pra entubar. Toca 360 no lip pra rodar. No aéreo, dois toques no Grab é o Superman.</p></div>
+      <button class="seg helpB">Comandos</button><p>Vai no lip, volta na base e pega velocidade.</p></div>
   </div></main>
 <div id="dock"><button id="dockX">Tirar o som</button></div>
-<div class="lay" id="pauseS"><h2>Segura aí</h2><p class="inHeat">A bateria continua rolando.</p><button class="cta" id="resume">Voltar pro mar</button><button class="plain finish">Encerrar pra todo mundo</button><button class="plain" id="quit"><span class="solo">Trocar de pico</span><span class="inHeat">Sair da bateria</span></button><button class="plain snd"></button></div>
+<div class="lay" id="pauseS"><h2>Segura aí</h2><p class="inHeat">A bateria continua rolando.</p><button class="cta" id="resume">Voltar pro mar</button><button class="plain helpB">Comandos</button><button class="plain finish">Encerrar pra todo mundo</button><button class="plain" id="quit"><span class="solo">Trocar de pico</span><span class="inHeat">Sair da bateria</span></button><button class="plain snd"></button></div>
 <div class="lay" id="endS" role="dialog" aria-labelledby="endT"><h2 id="endT"></h2><ol id="endL"></ol><button class="cta" id="again">Mais uma</button><p id="endW">Quem criou a sala começa a próxima.</p><button class="plain" id="endX">Voltar pra sala</button></div>
-<style>body:not(.playing) #hud2{display:none}</style>
+<div class="lay" id="helpS" role="dialog" aria-labelledby="helpT"><div id="helpH"><h2 id="helpT">Comandos</h2><button class="seg" data-dev="pc">PC</button><button class="seg" data-dev="cel">Celular</button><button class="seg main" id="helpX">Fechar</button></div><ul id="helpL" tabindex="0" aria-label="Lista de comandos"></ul></div>
+<style>#helpS{display:none;flex-direction:column;align-items:center;gap:16px;background:#04222ff2;pointer-events:auto;z-index:7;padding:max(20px,env(safe-area-inset-top)) max(20px,env(safe-area-inset-right)) max(16px,env(safe-area-inset-bottom)) max(20px,env(safe-area-inset-left))}.helping #helpS{display:flex}
+#helpH{display:flex;flex-wrap:wrap;align-items:center;gap:8px;width:min(900px,100%)}#helpH h2{font-size:30px;font-weight:900;font-stretch:120%;font-style:italic;margin-right:8px}#helpX{margin-left:auto}
+#helpL{list-style:none;margin:0;padding:0;width:min(900px,100%);min-height:0;overflow-y:auto;touch-action:pan-y;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr));gap:0 32px;align-content:start}
+#helpL li{display:grid;gap:3px;padding:10px 0;border-bottom:1px solid #ffffff2e;align-content:start}#helpL b{font-size:17px;font-weight:800}#helpL span{font-size:15.5px;line-height:1.7}#helpL small{font-size:14px;color:#d3e7e9;line-height:1.35}
+#helpL kbd{display:inline-block;background:#f6f3ea;color:#04222f;border-radius:5px;padding:0 8px;line-height:1.5;min-width:1.6em;text-align:center}
+#helpL{padding-right:12px}@media(max-width:560px){#helpH{gap:6px}#helpH h2{font-size:21px;margin-right:2px}#helpH .seg{padding-left:11px;padding-right:11px}}
+@media(max-height:460px){#helpS{gap:8px;padding-top:12px}#helpH h2{font-size:22px}#helpL li{padding:6px 0}}
+body:not(.playing) #hud2{display:none}</style>
 <script>addEventListener('error',e=>{if(e.target.tagName==='LINK')return;const w=document.getElementById('warn');if(!w.textContent)w.textContent='O jogo não abriu: '+(e.message||'algum arquivo não carregou. Dá uma olhada na internet e recarrega.')},true)</script>
-<script type="module" src="src/main.js?v=34"></script>
+<script type="module" src="src/main.js?v=39"></script>
 </body></html>

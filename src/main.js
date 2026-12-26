@@ -70,7 +70,7 @@ const calm = matchMedia('(prefers-reduced-motion: reduce)').matches, pick = a =>
 const mult = () => Math.min(4, 1 + Math.max(0, combo.length - 1) * .5), multTxt = () => '×' + mult().toLocaleString('pt-BR');
 const hype = t => { if (!playing) return; const h = $('hype'); h.textContent = t; h.classList.remove('go'); void h.offsetWidth; h.classList.add('go'); };
 const saveBest = () => { if (playing && score > (best[spot.id] || 0)) { best[spot.id] = Math.round(score); store(); } };
-function addScore(pts) { if (!heat || (!warming() && room.left > 0)) score += pts; }
+function addScore(pts) { if (!heat || (!warming() && !room.over)) score += pts; }
 function flyPoints(pts) { // o valor sai do nome da manobra e voa até o placar
   const pop = () => $('score').animate([{ transform: 'scale(1)' }, { transform: 'scale(1.32)', color: '#ffd9a0' }, { transform: 'scale(1)' }], { duration: 340, easing: 'ease-out' });
   if (calm) return; const a = msg.getBoundingClientRect(), b = $('score').getBoundingClientRect(), f = el('div', 'fly', '+' + fmt(pts)); $('hud').append(f);
@@ -101,7 +101,7 @@ function onEvent(e, r) {
   if (e === 'land') { spray.burst(r.pos, 40, 2.2, { x: -4, y: 2.5, z: 1 }); shake = .25; splash(.8); }
   if (e === 'bottom') { spray.burst(r.pos, Math.round(14 + 26 * r.bt), 1.6, { x: -5, y: 1.6, z: 3 }); splash(.3 + r.bt * .3); }
   if (e === 'trick') {
-    const t = r.trick; if (playing && (!heat || (!warming() && room.left > 0))) { trick(t, r); if (heat) room.sendTrick(t.name, t.pts); }
+    const t = r.trick; if (playing && (!heat || (!warming() && !room.over))) { trick(t, r); if (heat) room.sendTrick(t.name, t.pts); }
     if (/Batida|Snap|Rasgada|Cutback/.test(t.name)) { spray.burst(tmp.copy(r.pos).addScaledVector(r.fwd, -.6), Math.round(30 + 90 * t.power), 2.2 + 2.4 * t.power, { x: -5 - r.fwd.x * 2, y: 3.6 + 2.5 * t.power, z: -r.fwd.z * 3 }); splash(.5 + t.power * .5); shake = Math.max(shake, .12 + t.power * .2); }
   }
   if (e === 'fall') { spray.burst(r.pos, 90, 4, { x: -4, y: 4, z: 1 }); shake = .6; splash(1); say('Vaca!', pick(REASON[r.why])); combo = []; saveBest(); }
@@ -206,10 +206,10 @@ function enterHeat(fresh) {
 function rankHud() {
   if (!heat) return; const now = performance.now(), list = room.players.map(p => ({ ...p, score: p.id === room.me ? score : p.score })).sort((a, b) => b.score - a.score || a.slot - b.slot);
   $('rank').replaceChildren(...list.map((p, i) => { const li = el('li', p.id === room.me ? 'me' : ''), f = feed.get(p.id); li.append(el('b', '', i + 1), el('span', '', f && f.t > now ? f.x : p.n), el('em', '', fmt(p.score))); return li; }));
-  const left = Math.min(room.dur, room.left); $('clock').textContent = clock(Math.ceil(left)); $('clock').classList.toggle('hot', left <= 10);
+  const left = Math.min(room.dur, room.left); $('clock').textContent = room.free ? 'Livre' : clock(Math.ceil(left)); $('clock').classList.toggle('hot', !room.free && left <= 10);
   const mine = list.findIndex(p => p.id === room.me), n = Math.ceil(room.left - room.dur);
   if (n > 0) { if (n < count && n <= 3) { count = n; hype(String(n)); } return; }
-  if (count > 0) { count = 0; hype('Valendo!'); } else if (left <= 10 && count === 0) { count = -1; hype('Últimos 10 segundos!'); } else if (left <= 0 && count === -1) { count = -2; hype('Acabou!'); }
+  if (count > 0) { count = 0; hype('Valendo!'); } else if (room.free) { } else if (left <= 10 && count === 0) { count = -1; hype('Últimos 10 segundos!'); } else if (left <= 0 && count === -1) { count = -2; hype('Acabou!'); }
   if (list[0].score > 0 && mine !== place && count === 0) { if (mine < place && score > 0) hype(mine ? `Passou ${list[mine + 1].n}!` : 'Você tá na ponta!'); else if (mine > place) hype(`${list[mine - 1].n} te passou!`); } place = mine;
 }
 function showEnd(rank) {
@@ -219,6 +219,7 @@ function showEnd(rank) {
   $('endL').replaceChildren(...rank.map(([id, s], i) => { const li = el('li', id === room.me ? 'me' : ''); li.append(el('b', '', i + 1), el('span', '', room.player(id)?.n || 'Saiu'), el('em', '', fmt(s))); return li; }));
   $('again').hidden = !room.host; $('endW').hidden = room.host; (room.host ? $('again') : $('endX')).focus();
 }
+document.querySelectorAll('.finish').forEach(b => b.onclick = () => room.finish());
 $('again').onclick = () => room.go(); $('endX').onclick = () => body.classList.remove('ended');
 function syncFriends() {
   const ids = new Set(room.players.map(p => p.id));
@@ -228,11 +229,11 @@ function syncFriends() {
 function galera() {
   syncFriends(); $('out').hidden = room.on; $('in').hidden = !room.on;
   const b = $('play'); b.disabled = room.on && !room.host && !room.live; b.textContent = !room.on ? 'Bora dropar' : room.live ? 'Voltar pra bateria' : room.host ? 'Começar bateria' : 'Esperando começar';
-  if (!room.on) return spots(); const s = SPOTS.find(x => x.id === room.spot); if (s && s !== spot && !playing) setSpot(s); spots();
-  $('code').textContent = room.code; $('where').textContent = `${spot.name}, ${room.dur / 60} minutos`;
+  if (!room.on) { body.classList.remove('dono'); return spots(); } const s = SPOTS.find(x => x.id === room.spot); if (s && s !== spot && !playing) setSpot(s); spots();
+  $('code').textContent = room.code; $('where').textContent = `${spot.name}, ${room.free ? 'tempo livre' : room.dur / 60 + ' minutos'}`;
   $('who').replaceChildren(...room.players.map(p => { const li = el('li', '', p.n); if (p.id === room.me) li.append(el('i', '', 'você')); else if (p.id === 'h') li.append(el('i', '', 'criou a sala')); return li; }));
-  $('times').hidden = !room.host; $('times').replaceChildren(...TIMES.map(t => { const x = el('button', 'seg', t / 60 + ' min'); x.setAttribute('aria-pressed', t === room.dur); x.disabled = room.live; x.onclick = () => room.set('dur', t); return x; }));
-  $('local').hidden = !/^(localhost|127\.|\[::1)/.test(location.hostname);
+  $('times').hidden = !room.host; $('times').replaceChildren(...TIMES.map(t => { const x = el('button', 'seg', t ? t / 60 + ' min' : 'Livre'); x.setAttribute('aria-pressed', t === room.dur); x.disabled = room.live; x.onclick = () => room.set('dur', t); return x; }));
+  body.classList.toggle('dono', room.host && room.live); $('local').hidden = !/^(localhost|127\.|\[::1)/.test(location.hostname);
 }
 const status = t => $('netMsg').textContent = t || '', link = () => location.origin + location.pathname + '?sala=' + room.code;
 async function enterRoom(fn, wait) {
@@ -263,7 +264,7 @@ setSpot(spot); spots(); editor(); addEventListener('resize', resize); resize();
 let last = performance.now();
 renderer.setAnimationLoop(now => {
   const ms = Math.max(0, now - last); last = now; if (window.__hold) return;
-  if (!paused) { const dt = Math.min(.034, ms / 1000), mine = playing && (!heat || (!warming() && room.left > 0)), inp = mine ? readInput(dt) : pilot(ride); if (mine && mirror()) inp.steer *= -1; tick(dt, inp); hud(); adapt(ms); }
+  if (!paused) { const dt = Math.min(.034, ms / 1000), mine = playing && (!heat || (!warming() && !room.over)), inp = mine ? readInput(dt) : pilot(ride); if (mine && mirror()) inp.steer *= -1; tick(dt, inp); hud(); adapt(ms); }
   if (heat && friends.size) { cam.updateMatrixWorld(); for (const p of room.players) { const f = friends.get(p.id); if (f) { f.surfer.front = frontOf(p.look); f.update(Math.min(.05, ms / 1000), ride.pos, cam, mirror(), innerWidth, innerHeight); } } }
   renderer.render(scene, cam);
 });

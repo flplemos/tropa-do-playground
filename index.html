@@ -75,6 +75,7 @@ h1{font-size:clamp(34px,5.6vw,62px);line-height:.95;font-weight:900;font-stretch
 #tags{position:absolute;inset:0;overflow:hidden}.tag{position:absolute;left:0;top:0;font-size:13px;font-weight:700;white-space:nowrap;opacity:0;will-change:transform}
 #rank,#endL,#who{list-style:none;padding:0}#rank{margin-top:12px;width:190px;display:grid;gap:4px;font-size:14px}#rank li,#endL li{display:flex;gap:8px;align-items:baseline}#rank b{width:12px}#rank span,#endL span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#rank em,#endL em{font-style:normal;font-weight:700;font-variant-numeric:tabular-nums}#rank .me,#endL .me{color:#ffd9a0;font-weight:750}
 #clock{font-size:22px;font-weight:800;font-variant-numeric:tabular-nums;margin-top:8px}#clock.hot{color:#ffb199}body:not(.heat) :is(#rank,#clock,.inHeat),.heat .solo{display:none}
+body:not(.dono) .finish{display:none}
 #endS{display:none;flex-direction:column;align-items:center;justify-content:center;gap:20px;background:#04222fd0;pointer-events:auto;z-index:6}.ended #endS{display:flex}#endS h2{font-size:clamp(30px,6vw,52px);font-weight:900;font-stretch:120%;font-style:italic;text-align:center}#endL{width:min(340px,80vw);display:grid;gap:8px;font-size:19px}
 #p-galera{font-size:15px;line-height:1.45}#p-galera[hidden]{display:none}#out,#in{display:grid;gap:12px;justify-items:start}#out[hidden],#in[hidden],#times[hidden]{display:none}#out label{display:grid;gap:5px;font-weight:650}
 .field{font:inherit;font-weight:500;width:190px;padding:10px 12px;border-radius:6px;border:1.5px solid #ffffff66;background:#04222fa0;color:#fff;user-select:text;-webkit-user-select:text}#codeIn{text-transform:uppercase;width:130px}#joinF{display:flex;align-items:end;gap:8px}#joinF .seg{padding:11px 15px}
@@ -84,9 +85,9 @@ h1{font-size:clamp(34px,5.6vw,62px);line-height:.95;font-weight:900;font-stretch
 @media(max-width:1000px) and (orientation:landscape){#spots{grid-template-columns:1fr}}
 @media(orientation:portrait){#menu{width:100%;padding-left:22px;padding-right:22px}#menu:before{width:100%;top:34%;background:linear-gradient(to top,#04222ff0 40%,#04222f00)}.box{flex:none;height:54%}h1{font-size:clamp(38px,12vw,72px)}.foot{flex-wrap:wrap;gap:12px}#msg{top:118px;flex-wrap:wrap}#hype{top:182px;font-size:16px}#msg b{font-size:22px}#points{right:20px;top:72px}#score{font-size:28px}}
 @media(max-width:560px){.spot{padding:9px 11px}.spot strong{font-size:16px}.row{grid-template-columns:96px 1fr;font-size:14px}.sw{width:31px;height:31px}}
-@media(max-height:460px){#rank{margin-top:6px;font-size:12.5px;gap:1px;width:160px}#clock{font-size:18px;margin-top:3px}#endS{gap:9px}#endL{font-size:15px;gap:3px}#menu{padding-top:14px;padding-bottom:14px;gap:4px}h1{font-size:25px}h1 span{display:inline}h1 small{font-size:.66em;margin-top:.15em}.box{gap:8px}.cta{padding:10px 24px;font-size:17px}.foot p{flex:1 1 220px;font-size:13px}#msg{top:50px}#hype{top:108px;font-size:15px}#msg b{font-size:21px}#kmh{font-size:40px}#score{font-size:30px}}
+@media(max-height:460px){#pauseS{gap:7px}#pauseS h2{font-size:32px}#rank{margin-top:6px;font-size:12.5px;gap:1px;width:160px}#clock{font-size:18px;margin-top:3px}#endS{gap:9px}#endL{font-size:15px;gap:3px}#menu{padding-top:14px;padding-bottom:14px;gap:4px}h1{font-size:25px}h1 span{display:inline}h1 small{font-size:.66em;margin-top:.15em}.box{gap:8px}.cta{padding:10px 24px;font-size:17px}.foot p{flex:1 1 220px;font-size:13px}#msg{top:50px}#hype{top:108px;font-size:15px}#msg b{font-size:21px}#kmh{font-size:40px}#score{font-size:30px}}
 </style>
-<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js","./src/wave.js":"./src/wave.js?v=19","./src/scene.js":"./src/scene.js?v=19","./src/surfer.js":"./src/surfer.js?v=19","./src/effects.js":"./src/effects.js?v=19","./src/ride.js":"./src/ride.js?v=19","./src/spots.js":"./src/spots.js?v=19","./src/input.js":"./src/input.js?v=19","./src/audio.js":"./src/audio.js?v=19","./src/music.js":"./src/music.js?v=19","./src/net.js":"./src/net.js?v=19","./src/friends.js":"./src/friends.js?v=19"}}</script>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js","./src/wave.js":"./src/wave.js?v=21","./src/scene.js":"./src/scene.js?v=21","./src/surfer.js":"./src/surfer.js?v=21","./src/effects.js":"./src/effects.js?v=21","./src/ride.js":"./src/ride.js?v=21","./src/spots.js":"./src/spots.js?v=21","./src/input.js":"./src/input.js?v=21","./src/audio.js":"./src/audio.js?v=21","./src/music.js":"./src/music.js?v=21","./src/net.js":"./src/net.js?v=21","./src/friends.js":"./src/friends.js?v=21"}}</script>
 </head><body>
 <canvas id="c"></canvas><div class="lay" id="flash"></div>
 <div class="lay" id="hud"><div id="tags"></div>
@@ -106,7 +107,7 @@ h1{font-size:clamp(34px,5.6vw,62px);line-height:.95;font-weight:900;font-stretch
         <button class="seg main" id="make">Criar sala</button>
         <form id="joinF"><label>Já tem um código?<input id="codeIn" class="field" maxlength="6" autocomplete="off" autocapitalize="characters" spellcheck="false"></label><button class="seg">Entrar</button></form></div>
       <div id="in" hidden><div class="codeRow"><strong id="code"></strong><button class="seg main" id="share">Chamar a galera</button></div><p id="where"></p><ul id="who"></ul>
-        <div class="opts" id="times" role="group" aria-label="Tempo da bateria"></div><p id="local" class="soft">Nesse endereço (localhost) o link só abre neste computador. Pra galera entrar, o jogo precisa estar publicado.</p><button class="seg" id="leave">Sair da sala</button></div>
+        <div class="opts" id="times" role="group" aria-label="Tempo da bateria"></div><p id="local" class="soft">Nesse endereço (localhost) o link só abre neste computador. Pra galera entrar, o jogo precisa estar publicado.</p><button class="seg finish">Encerrar bateria</button><button class="seg" id="leave">Sair da sala</button></div>
       <p id="netMsg" role="status"></p></div>
     <div class="panel" id="p-surfista" hidden><div id="editor"></div></div>
     <div class="panel" id="p-musica" hidden>
@@ -120,9 +121,9 @@ h1{font-size:clamp(34px,5.6vw,62px);line-height:.95;font-weight:900;font-stretch
       <p class="t">Vira com o polegar esquerdo. Vai no lip, volta na base e pega velocidade. Segura pra entubar, Grab no aéreo.</p></div>
   </div></main>
 <div id="dock"><button id="dockX">Tirar o som</button></div>
-<div class="lay" id="pauseS"><h2>Segura aí</h2><p class="inHeat">A bateria continua rolando.</p><button class="cta" id="resume">Voltar pro mar</button><button class="plain" id="quit"><span class="solo">Trocar de pico</span><span class="inHeat">Sair da bateria</span></button><button class="plain snd"></button></div>
+<div class="lay" id="pauseS"><h2>Segura aí</h2><p class="inHeat">A bateria continua rolando.</p><button class="cta" id="resume">Voltar pro mar</button><button class="plain finish">Encerrar pra todo mundo</button><button class="plain" id="quit"><span class="solo">Trocar de pico</span><span class="inHeat">Sair da bateria</span></button><button class="plain snd"></button></div>
 <div class="lay" id="endS" role="dialog" aria-labelledby="endT"><h2 id="endT"></h2><ol id="endL"></ol><button class="cta" id="again">Mais uma</button><p id="endW">Quem criou a sala começa a próxima.</p><button class="plain" id="endX">Voltar pra sala</button></div>
 <style>body:not(.playing) #hud2{display:none}</style>
 <script>addEventListener('error',e=>{if(e.target.tagName==='LINK')return;const w=document.getElementById('warn');if(!w.textContent)w.textContent='O jogo não abriu: '+(e.message||'algum arquivo não carregou. Dá uma olhada na internet e recarrega.')},true)</script>
-<script type="module" src="src/main.js?v=19"></script>
+<script type="module" src="src/main.js?v=21"></script>
 </body></html>

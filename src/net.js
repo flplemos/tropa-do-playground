@@ -2,7 +2,7 @@
 // O servidor público do PeerJS só apresenta um navegador ao outro; o jogo em si vai direto entre eles.
 const LIB = 'https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js', SRI = 'sha384-x0YgkOr/3UOZP2CRDxGW9e0Q+2Qjyr3uJrm4xU32Y7ZCNAo7Cc7bjhrZMi/dwczu';
 const PRE = 'surf-bateria-', ABC = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789', LEN = 6;
-export const MAX = 6, WARM = 3.2, TIMES = [120, 180, 300];
+export const MAX = 6, WARM = 3.2, TIMES = [120, 180, 300, 0]; // 0 = tempo livre
 
 const newCode = () => [...crypto.getRandomValues(new Uint8Array(LEN))].map(n => ABC[n % ABC.length]).join('');
 export const cleanCode = t => String(t || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, LEN);
@@ -27,6 +27,8 @@ export class Room {
   constructor(on, cleanLook) { this.cb = on; this.cleanLook = cleanLook; this.clear(); }
   clear() { Object.assign(this, { on: false, host: false, code: '', me: '', players: [], spot: '', dur: TIMES[1], live: false, endAt: 0, peer: null, hub: null, links: new Map() }); }
   get left() { return this.live ? Math.max(0, (this.endAt - performance.now()) / 1000) : 0; }
+  get free() { return !this.dur; }
+  get over() { return this.live && !this.free && this.left <= 0; }
   player(id) { return this.players.find(p => p.id === id); }
 
   async create(name, look, spot) {
@@ -102,9 +104,11 @@ export class Room {
     if (!this.host || this.live) return; const left = this.dur + WARM;
     for (const p of this.players) p.score = 0; this.live = true; this.endAt = performance.now() + left * 1000;
     this.cast({ t: 'go', left, spot: this.spot }); this.cb.go(true); this.cb.change();
-    this.endT = setTimeout(() => { // espera um instante para chegarem os últimos pontos
-      const rank = this.players.map(p => [p.id, p.score]).sort((a, b) => b[1] - a[1]); this.live = false; this.cast({ t: 'end', rank }); this.cb.end(rank); this.sync();
-    }, left * 1000 + 800);
+    if (!this.free) this.endT = setTimeout(() => this.finish(), left * 1000 + 800); // espera um instante para chegarem os últimos pontos
+  }
+  finish() { // fim do tempo, ou quem criou a sala encerrou
+    if (!this.host || !this.live) return; clearTimeout(this.endT);
+    const rank = this.players.map(p => [p.id, p.score]).sort((a, b) => b[1] - a[1]); this.live = false; this.cast({ t: 'end', rank }); this.cb.end(rank); this.sync();
   }
 
   // ---------- lado de quem entrou ----------
@@ -114,7 +118,7 @@ export class Room {
     else if (m.t === 'go') { this.live = true; this.spot = String(m.spot); this.endAt = performance.now() + num(m.left, 0, 400) * 1000; for (const p of this.players) p.score = 0; this.cb.change(); this.cb.go(true); }
     else if (m.t === 'end' && Array.isArray(m.rank)) { this.live = false; this.cb.end(m.rank.filter(r => Array.isArray(r) && this.player(r[0])).map(r => [r[0], num(r[1], 0, 1e7)])); this.cb.change(); }
     else if (m.t === 'room' && Array.isArray(m.players)) {
-      this.me = String(m.me); this.spot = String(m.spot); this.dur = num(m.dur, 30, 600, 180);
+      this.me = String(m.me); this.spot = String(m.spot); this.dur = num(m.dur, 0, 600, 180);
       this.players = m.players.slice(0, MAX).map(p => ({ id: String(p.id), n: cleanName(p.n) || 'Sem nome', look: this.cleanLook(p.look), slot: num(p.slot, 0, MAX), score: num(p.score, 0, 1e7) }));
       const fresh = m.live && !this.live; this.live = !!m.live; if (fresh) this.endAt = performance.now() + num(m.left, 0, 400) * 1000;
       this.cb.change(); if (fresh) this.cb.go(false);

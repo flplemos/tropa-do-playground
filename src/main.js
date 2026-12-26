@@ -1,0 +1,274 @@
+import * as THREE from 'three';
+import { point, H, ss, FLOW } from './wave.js';
+import { buildScene, shared, TILE } from './scene.js';
+import { Surfer, LOOKS, DEFAULT } from './surfer.js';
+import { Spray, Trail } from './effects.js';
+import { Ride } from './ride.js';
+import { SPOTS } from './spots.js';
+import { initTouch, readInput, input } from './input.js';
+import { startAudio, setSound, sound, mix, splash } from './audio.js';
+import * as music from './music.js';
+import { Room, cleanCode, cleanName, TIMES } from './net.js';
+import { Friend, pack } from './friends.js';
+
+const $ = id => document.getElementById(id), body = document.body, el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; };
+const fmt = n => Math.round(n).toLocaleString('pt-BR');
+let save = {}; try { save = JSON.parse(localStorage.getItem('surf') || '{}'); } catch { }
+const look = { ...DEFAULT, ...save.look }, best = save.best || {}; let spot = SPOTS.find(s => s.id === save.spot) || SPOTS[0], nick = cleanName(save.nick);
+const store = () => { try { localStorage.setItem('surf', JSON.stringify({ look, best, spot: spot.id, sound: sound.on, nick })); } catch { } };
+
+const renderer = new THREE.WebGLRenderer({ canvas: $('c'), antialias: true, powerPreference: 'high-performance' });
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.08;
+const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(55, 1, .15, 1500);
+const world = buildScene(scene), surfer = new Surfer(scene), spray = new Spray(scene, input.touch ? 800 : 1500), trail = new Trail(scene), ride = new Ride();
+
+// ---------- qualidade automática: começa leve e só sobe se a máquina der conta ----------
+const forPixels = n => Math.sqrt(n / Math.max(1, innerWidth * innerHeight)), dpr = devicePixelRatio || 1;
+const maxPR = Math.min(dpr, input.touch ? 1.75 : 2, forPixels(2.4e6)); let pr = Math.min(maxPR, forPixels(1e6)), quality = 1, ema = 16, qT = 0;
+function resize() {
+  renderer.setPixelRatio(pr); renderer.setSize(innerWidth, innerHeight, false); cam.aspect = innerWidth / innerHeight; spray.uScale.value = innerHeight * pr; frameMenu();
+}
+let before = null, locked = false; // se baixar a qualidade não acelera, o limite é da tela (ex.: 30 Hz), não da placa
+function adapt(ms) {
+  if (ms > 1500) return; ema += (Math.min(ms, 300) - ema) * (ms > 45 ? .2 : .05); if ((qT += ms) < 1500) return; qT = 0;
+  const old = pr;
+  if (before && ema > before.ema * .93) { if (++before.n >= 2) { pr = before.pr; quality = before.quality; before = null; locked = true; } } else if (before) before = null;
+  if (!locked && ema > 21) { before ??= { ema, pr, quality, n: 0 }; const cut = ema > 45 ? .6 : .85; pr = Math.max(Math.min(.6, forPixels(3e5)), pr * cut); quality = Math.max(.3, quality - (cut < .7 ? .5 : .2)); }
+  else if (ema < 17.2) { locked = false; pr = Math.min(maxPR, pr * 1.06); quality = Math.min(1, quality + .1); }
+  if (Math.abs(old - pr) > .01) resize();
+}
+
+// ---------- estado ----------
+let playing = false, paused = false, scroll = 0, time = 0, vb = 8.6, flash = 0, shake = 0, tubeCam = 0, camInit = true, orbit = 0, tab = 'pico';
+let heat = false, count = 0, place = 0; // bateria com a galera
+let score = 0, shown = 0, combo = [], comboT = 0, mark = 0, beat = false; const COMBO = 5;
+const camP = new THREE.Vector3(), lookP = new THREE.Vector3(), want = new THREE.Vector3(), wl = new THREE.Vector3(), tmp = new THREE.Vector3(), msg = $('msg');
+const mirror = () => spot.dir === 'dir';
+const say = (t, s = '', big) => { if (!playing) return; msg.replaceChildren(el('b', '', t), el('span', '', s)); msg.classList.toggle('big', !!big); msg.classList.remove('go'); void msg.offsetWidth; msg.classList.add('go'); };
+
+const frontOf = l => (l.stance === 'goofy') === (spot.dir === 'esq') ? 1 : -1; // de frente ou de costas para a onda
+function applyLook() { surfer.setLook(look); surfer.front = frontOf(look); store(); room.sendLook(look); }
+function setSpot(s) {
+  spot = s; world.setSpot(s); ride.hollow = s.wave.hollow > .5; ride.reset(); trail.clear(); camInit = true; flash = .5;
+  $('c').style.transform = mirror() ? 'scaleX(-1)' : ''; body.classList.toggle('direita', mirror()); applyLook(); frameMenu();
+}
+
+const friends = new Map(), feed = new Map(), room = new Room({
+  change: () => galera(), go: fresh => enterHeat(fresh), end: rank => showEnd(rank), state: (id, d) => friends.get(id)?.push(d),
+  trick: (id, name, pts) => { const f = friends.get(id); if (!f || !heat) return; feed.set(id, { x: `${name} +${fmt(pts)}`, t: performance.now() + 1600 }); if (f.surfer.group.visible) spray.burst(f.s.pos, 45, 2.6, { x: -5, y: 4.5, z: 0 }); },
+  closed: text => { if (heat) menu(); body.classList.remove('ended'); if (text) { showTab('galera'); status(text); } },
+}, l => cleanLook(l));
+
+const auto = { steer: 0, brake: false };
+function pilot(r) { // demonstração na tela inicial
+  const goal = tab === 'surfista' ? 12.2 : 12 + Math.sin(time * 1.15) * 1.25, w = Math.max(-.95, Math.min(.95, (goal - r.q) * .75 + .14));
+  auto.steer = Math.max(-1, Math.min(1, (w - r.th) * 2)); auto.brake = r.u > 15; return auto;
+}
+
+// ---------- pontos: entram na hora; a sequência só aumenta o multiplicador ----------
+const calm = matchMedia('(prefers-reduced-motion: reduce)').matches, pick = a => a[Math.floor(Math.random() * a.length)];
+const mult = () => Math.min(4, 1 + Math.max(0, combo.length - 1) * .5), multTxt = () => '×' + mult().toLocaleString('pt-BR');
+const hype = t => { if (!playing) return; const h = $('hype'); h.textContent = t; h.classList.remove('go'); void h.offsetWidth; h.classList.add('go'); };
+const saveBest = () => { if (playing && score > (best[spot.id] || 0)) { best[spot.id] = Math.round(score); store(); } };
+function addScore(pts) { if (!heat || (!warming() && room.left > 0)) score += pts; }
+function flyPoints(pts) { // o valor sai do nome da manobra e voa até o placar
+  const pop = () => $('score').animate([{ transform: 'scale(1)' }, { transform: 'scale(1.32)', color: '#ffd9a0' }, { transform: 'scale(1)' }], { duration: 340, easing: 'ease-out' });
+  if (calm) return; const a = msg.getBoundingClientRect(), b = $('score').getBoundingClientRect(), f = el('div', 'fly', '+' + fmt(pts)); $('hud').append(f);
+  const x0 = a.left + a.width / 2, y0 = a.top + 34, x1 = b.right - 40, y1 = b.top + 4;
+  f.animate([{ transform: `translate(${x0}px,${y0}px) scale(.7)`, opacity: 0 }, { transform: `translate(${x0}px,${y0 + 6}px) scale(1.15)`, opacity: 1, offset: .22 }, { transform: `translate(${x0}px,${y0 + 6}px) scale(1)`, opacity: 1, offset: .42, easing: 'cubic-bezier(.5,0,.8,.5)' }, { transform: `translate(${x1}px,${y1}px) scale(.6)`, opacity: .3 }], { duration: 820 }).onfinish = () => { f.remove(); pop(); };
+}
+const CALLS = {
+  strong: ['Que pressão!', 'Moeu o lip!', 'Jogou água pra todo lado!', 'Surf de gente grande!'], air: ['Tá voando!', 'Decolou!', 'Aterrissou limpo!'], tube: ['Saiu seco!', 'Tubaço!', 'Visão de dentro!'], grab: ['Que grab!', 'Segurou bonito!', 'Mão na borda, estilo puro!'], float: ['Por cima de tudo!', 'Passou voando no lip!'], round: ['Linha clássica!', 'Desenhou bonito!'],
+  streak: { 3: 'Tá quebrando!', 5: 'Destruindo a onda!', 7: 'Ninguém segura!', 10: 'Surf de outro planeta!' },
+};
+function trick(t, r) {
+  const rep = combo.slice(-3).filter(n => n === t.name).length; combo.push(t.name); comboT = COMBO; // repetir a mesma manobra vale menos
+  const pts = Math.max(10, Math.round(t.pts / (1 + rep * .5) * mult() / 10) * 10); addScore(pts);
+  say(t.name, combo.length > 1 ? multTxt() : '', t.strong); flyPoints(pts);
+  const st = CALLS.streak[combo.length];
+  if (st) hype(st); else if (/Indy|Método/.test(t.name)) hype(pick(CALLS.grab)); else if (/^Aéreo/.test(t.name)) hype(pick(CALLS.air)); else if (t.name === 'Floater') hype(pick(CALLS.float)); else if (t.name === 'Tubo') hype(pick(CALLS.tube)); else if (/roundhouse/.test(t.name)) hype(pick(CALLS.round)); else if (t.strong) hype(pick(CALLS.strong));
+}
+function milestones() { // comemora marcas redondas e recorde
+  const old = best[spot.id] || 0; if (!beat && old > 0 && score > old) { beat = true; hype('Sua melhor sessão nesse pico!'); return; }
+  const next = [2000, 5000, 10000, 20000, 35000, 50000, 75000, 100000][mark]; if (next && score >= next) { mark++; hype(`Passou dos ${next / 1000} mil!`); }
+}
+const REASON = { lip: ['O lip te amassou', 'O lip caiu na cabeça'], foam: ['A espuma te engoliu', 'Ficou pra trás'], spin: ['Voltou torto', 'Faltou completar o giro'] };
+function onEvent(e, r) {
+  if (e === 'launch') { spray.burst(r.pos, 30, 2.6, { x: -3, y: 4, z: -1 }); splash(.6); }
+  if (e === 'float') { spray.burst(r.pos, 36, 2, { x: -4, y: 3, z: 1 }); splash(.6); }
+  if (e === 'drop') splash(.4);
+  if (e === 'splat') { spray.burst(tmp.copy(r.pos).addScaledVector(r.fwd, -.8), 80, 3.4, { x: -6, y: 4.5, z: 2.5 }); shake = .5; splash(1); }
+  if (e === 'land') { spray.burst(r.pos, 40, 2.2, { x: -4, y: 2.5, z: 1 }); shake = .25; splash(.8); }
+  if (e === 'bottom') { spray.burst(r.pos, Math.round(14 + 26 * r.bt), 1.6, { x: -5, y: 1.6, z: 3 }); splash(.3 + r.bt * .3); }
+  if (e === 'trick') {
+    const t = r.trick; if (playing && (!heat || (!warming() && room.left > 0))) { trick(t, r); if (heat) room.sendTrick(t.name, t.pts); }
+    if (/Batida|Snap|Rasgada|Cutback/.test(t.name)) { spray.burst(tmp.copy(r.pos).addScaledVector(r.fwd, -.6), Math.round(30 + 90 * t.power), 2.2 + 2.4 * t.power, { x: -5 - r.fwd.x * 2, y: 3.6 + 2.5 * t.power, z: -r.fwd.z * 3 }); splash(.5 + t.power * .5); shake = Math.max(shake, .12 + t.power * .2); }
+  }
+  if (e === 'fall') { spray.burst(r.pos, 90, 4, { x: -4, y: 4, z: 1 }); shake = .6; splash(1); say('Vaca!', pick(REASON[r.why])); combo = []; saveBest(); }
+}
+
+function tick(dt, inp) {
+  dt = Math.max(0, dt); if (!dt) return;
+  time += dt; vb = spot.speed * (8.6 + Math.sin(time * .23) * .9 + Math.sin(time * .61) * .5 + (playing ? Math.min(1.4, ride.time * .012) : 0)); scroll += vb * dt;
+  shared.uTime.value = time % 2000; shared.uScroll.value.set(scroll % TILE, (time * FLOW) % TILE);
+  const r = ride; r.step(dt, inp, vb); for (const e of [...r.events]) onEvent(e, r);
+  if (playing) {
+    if (combo.length && (comboT -= r.state === 'air' || r.state === 'float' || r.inTube ? 0 : dt) <= 0) { combo = []; saveBest(); }
+    if (r.inTube && r.tube > .3) addScore(dt * 180 * mult()); // dentro do tubo o placar não para
+    milestones();
+  }
+  if (r.state === 'fall' && r.t > 1.7) { r.reset(); trail.clear(); flash = .8; }
+
+  surfer.group.visible = r.state !== 'fall' || r.t < .12; surfer.update(dt, r); r.snap = false;
+  shared.uSurfer.value.set(r.pos.x, r.pos.y, r.pos.z, r.state === 'surf' ? 1 : 0);
+  trail.update(dt, vb, r.state === 'surf' ? { u: r.u - Math.cos(r.th) * .7, q: r.q - Math.sin(r.th) * .7 / r.f.len, w: .1 + Math.abs(r.turn) * .14 + r.slide * .1 } : null);
+  if (r.state === 'surf') {
+    const p = tmp.copy(r.pos).addScaledVector(r.fwd, -.7), t = Math.min(1.8, Math.abs(r.turn) + r.slide * 1.3), side = Math.sign(r.turn), sp = r.v / 12;
+    for (let n = spray.rate('rail', 220 * Math.max(0, t - .12) * sp * quality, dt); n-- > 0;) {
+      const m = Math.random(), k = -side * t * 6.5 * m;
+      spray.emit(p.x, p.y + .1, p.z, -r.fwd.x * 2 - 3 + surfer.R.x * k, 1 + m * 3.6 * t * sp - r.fwd.y * 2 + r.up.y, r.up.z * 2.2 * t + surfer.R.z * k + (Math.random() - .5), .06 + m * m * (.3 + r.slide * .35), .3 + m * (.5 + r.slide * .4), .65, 1.7, 8);
+    }
+  }
+  if (r.state === 'float' && !r.drop) for (let n = spray.rate('float', 70 * quality, dt); n-- > 0;) spray.emit(r.pos.x - .7, r.pos.y + .05, r.pos.z + (Math.random() - .5) * .5, -5, 1 + Math.random() * 2, (Math.random() - .3) * 3, .1 + Math.random() * .3, .6, .7, 1.8, 8);
+  spray.ambient(dt, quality); spray.update(dt); camera(dt); mix(r, !playing);
+  flash = Math.max(0, flash - dt * 1.8); shake = Math.max(0, shake - dt);
+}
+
+// na tela inicial o surfista fica do lado livre da tela
+function frameMenu() {
+  const w = innerWidth, h = innerHeight; if (playing) return cam.clearViewOffset();
+  if (w > h) cam.setViewOffset(w, h, w * (mirror() ? .2 : -.2), h * .03, w, h); else cam.setViewOffset(w, h, 0, h * .24, w, h);
+}
+function camera(dt) {
+  const r = ride, narrow = Math.max(0, 1 - cam.aspect); let kp = 5.5, kl = 8, fov;
+  if (!playing) {
+    orbit += dt * .22; const close = tab === 'surfista', a = Math.sin(orbit) * (close ? .75 : .2) + (close ? .1 : -.82), d = (close ? 4 : 8) * (1 + narrow * .5);
+    want.set(r.pos.x + Math.sin(a) * d, Math.max(1.1, r.pos.y + (close ? 1 : 1.7)), r.pos.z + Math.cos(a) * d); wl.copy(r.pos); wl.y += .75; kp = kl = 4; fov = 42;
+  } else {
+    const inT = r.inTube && r.tube > .25, was = tubeCam > .5;
+    tubeCam += ((inT ? 1 : 0) - tubeCam) * (1 - Math.exp(-dt * (inT ? 3.2 : 4.5))); if (tubeCam > .5 !== was) flash = Math.max(flash, .45);
+    const deep = ss(9, 1, r.u), back = 1 + narrow * .45;
+    want.set(r.pos.x + (-6.4 + deep * 4.6) * back, Math.max(1.5, r.pos.y * .72 + 2.1), r.pos.z * .55 + 7.3 * back + deep * 1.6); wl.set(r.pos.x + 1.5 - deep * .5, r.pos.y * .8 + .75, r.pos.z - .5);
+    if (tubeCam > .002) { tmp.set(Math.max(r.u - 4.1, -11), H * .40, H * .60); want.lerp(tmp, tubeCam); tmp.set(r.pos.x + 3, r.pos.y + .75, r.pos.z + .5); wl.lerp(tmp, tubeCam); }
+    fov = 53 + narrow * 14 + Math.max(0, r.v - 11) + tubeCam * 14;
+  }
+  camP.lerp(want, camInit ? 1 : 1 - Math.exp(-dt * kp)); lookP.lerp(wl, camInit ? 1 : 1 - Math.exp(-dt * kl));
+  if (!playing || tubeCam < .3) for (let q = 13; q < 17; q += .5) { point(camP.x, q, tmp); if (tmp.z > camP.z) { camP.y = Math.max(camP.y, tmp.y + .8); break; } }
+  cam.position.copy(camP);
+  const sh = shake + (r.hang > .1 ? r.hang * .5 : 0); if (sh) { cam.position.x += (Math.random() - .5) * sh * .3; cam.position.y += (Math.random() - .5) * sh * .3; }
+  cam.fov += (fov - cam.fov) * (camInit ? 1 : 1 - Math.exp(-dt * 3)); camInit = false;
+  cam.up.set(tubeCam * .05, 1, 0); cam.lookAt(lookP); cam.updateProjectionMatrix();
+}
+
+function hud() {
+  $('kmh').textContent = Math.round(ride.v * 3.6); $('rhythm').style.transform = `scaleX(${ride.rhythm.toFixed(3)})`; shown = score - shown < 1 ? score : shown + (score - shown) * .13; $('score').textContent = fmt(shown); $('left').style.transform = `scaleX(${combo.length ? Math.max(0, comboT / COMBO).toFixed(3) : 0})`;
+  $('tube').classList.toggle('show', ride.inTube && ride.tube > .3); $('tube').classList.toggle('risk', ride.hang > .08); $('tubeT').textContent = ride.tube.toFixed(1).replace('.', ',');
+  const txt = combo.length > 1 ? combo.slice(-4).join(' + ') + '  ' + multTxt() : ''; if ($('combo').textContent !== txt) $('combo').textContent = txt;
+  $('flash').style.opacity = flash;
+}
+
+// ---------- telas ----------
+function start() { startAudio(); body.classList.remove('ended'); playing = true; setPause(false); score = shown = 0; combo = []; mark = 0; beat = false; $('hype').classList.remove('go'); ride.reset(); trail.clear(); camInit = true; tubeCam = 0; flash = .7; msg.classList.remove('go'); body.classList.add('playing'); frameMenu(); document.activeElement?.blur(); }
+function menu() { saveBest(); playing = heat = false; body.classList.remove('heat'); friends.forEach(f => f.hide()); setPause(false); body.classList.remove('playing'); camInit = true; tubeCam = 0; ride.reset(); trail.clear(); frameMenu(); spots(); $('play').focus(); }
+function setPause(v) { paused = v; if (v) saveBest(); body.classList.toggle('paused', v); if (v) $('resume').focus(); }
+$('play').onclick = () => !room.on ? start() : room.live ? enterHeat(false) : room.go(); $('resume').onclick = () => { setPause(false); document.activeElement?.blur(); }; $('pause').onclick = () => setPause(true); $('quit').onclick = () => { const h = heat; menu(); if (h) showTab('galera'); };
+addEventListener('keydown', e => { if ((e.code === 'Escape' || e.code === 'KeyP') && playing && !e.repeat) setPause(!paused); });
+document.addEventListener('visibilitychange', () => { if (document.hidden && playing) setPause(true); });
+
+function spots() {
+  $('spots').replaceChildren(...SPOTS.map(s => {
+    const b = el('button', 'spot'); b.setAttribute('aria-pressed', s === spot); b.append(el('strong', '', s.name), el('span', '', s.place), el('em', '', `${s.dir === 'esq' ? 'Esquerda' : 'Direita'}, ${s.size}. ${s.about}`));
+    if (best[s.id]) b.append(el('i', '', 'Melhor sessão: ' + fmt(best[s.id]))); b.disabled = room.on && (!room.host || room.live); b.onclick = () => { if (s !== spot) setSpot(s); room.set('spot', s.id); spots(); $('spots').querySelector('[aria-pressed=true]').focus(); }; return b;
+  }));
+}
+function editor() {
+  const row = (label, items, get, set) => { const r = el('div', 'row'), g = el('div', 'opts'); r.append(el('span', '', label)); items.forEach((it, i) => { const b = el('button', it.c != null ? 'sw' : 'seg', it.t); if (it.c != null) { b.style.background = it.c || ''; if (!it.c) b.classList.add('none'); b.setAttribute('aria-label', `${label} ${it.c ? 'cor ' + (i + 1) : 'sem'}`); } b.setAttribute('aria-pressed', get() === (it.v ?? i)); b.onclick = () => { set(it.v ?? i); applyLook(); g.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === b)); }; g.append(b); }); r.append(g); return r; };
+  const key = (k, label, items) => row(label, items, () => look[k], v => look[k] = v), sw = k => LOOKS[k].map(c => ({ c }));
+  $('editor').replaceChildren(
+    key('stance', 'Base', [{ t: 'Regular', v: 'regular' }, { t: 'Goofy', v: 'goofy' }]), key('skin', 'Pele', sw('skin')), key('hairStyle', 'Cabelo', [{ t: 'Curto', v: 'curto' }, { t: 'Longo', v: 'longo' }]), key('hair', 'Cor do cabelo', sw('hair')),
+    key('shorts', 'Bermuda', sw('shorts')), key('top', 'Lycra', sw('top')), key('art', 'Prancha', ['Faixas', 'Diagonal', 'Sol', 'Xadrez'].map(t => ({ t }))), key('boardA', 'Cor da prancha', sw('boardA')), key('boardB', 'Cor do desenho', sw('boardB')));
+}
+function showTab(t) { tab = t; document.querySelectorAll('[data-tab]').forEach(x => x.setAttribute('aria-selected', x.dataset.tab === t)); document.querySelectorAll('.panel').forEach(p => p.hidden = p.id !== 'p-' + t); }
+document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => showTab(b.dataset.tab));
+
+// ---------- bateria com a galera ----------
+const warming = () => heat && room.left > room.dur, clock = s => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
+function cleanLook(l) { // visual que vem de outra pessoa: só aceita o que existe no editor
+  const o = { ...DEFAULT }; if (!l || typeof l !== 'object') return o;
+  for (const k of ['skin', 'hair', 'shorts', 'top', 'boardA', 'boardB']) if (Number.isInteger(l[k]) && LOOKS[k][l[k]] != null) o[k] = l[k];
+  if ([0, 1, 2, 3].includes(l.art)) o.art = l.art; if (l.stance === 'goofy') o.stance = 'goofy'; if (l.hairStyle === 'longo') o.hairStyle = 'longo'; return o;
+}
+function enterHeat(fresh) {
+  const s = SPOTS.find(x => x.id === room.spot); if (s && s !== spot) setSpot(s);
+  const p = room.player(room.me), had = fresh ? 0 : p?.score || 0; start(); heat = true; count = 9; place = 0; score = shown = had; body.classList.add('heat'); feed.clear();
+  ride.u += (p?.slot || 0) * 1.4; ride.place(); rankHud();
+}
+function rankHud() {
+  if (!heat) return; const now = performance.now(), list = room.players.map(p => ({ ...p, score: p.id === room.me ? score : p.score })).sort((a, b) => b.score - a.score || a.slot - b.slot);
+  $('rank').replaceChildren(...list.map((p, i) => { const li = el('li', p.id === room.me ? 'me' : ''), f = feed.get(p.id); li.append(el('b', '', i + 1), el('span', '', f && f.t > now ? f.x : p.n), el('em', '', fmt(p.score))); return li; }));
+  const left = Math.min(room.dur, room.left); $('clock').textContent = clock(Math.ceil(left)); $('clock').classList.toggle('hot', left <= 10);
+  const mine = list.findIndex(p => p.id === room.me), n = Math.ceil(room.left - room.dur);
+  if (n > 0) { if (n < count && n <= 3) { count = n; hype(String(n)); } return; }
+  if (count > 0) { count = 0; hype('Valendo!'); } else if (left <= 10 && count === 0) { count = -1; hype('Últimos 10 segundos!'); } else if (left <= 0 && count === -1) { count = -2; hype('Acabou!'); }
+  if (list[0].score > 0 && mine !== place && count === 0) { if (mine < place && score > 0) hype(mine ? `Passou ${list[mine + 1].n}!` : 'Você tá na ponta!'); else if (mine > place) hype(`${list[mine - 1].n} te passou!`); } place = mine;
+}
+function showEnd(rank) {
+  const mine = playing && heat; if (mine) menu(); if (!room.players.some(p => p.id === room.me)) return;
+  const top = rank[0], draw = rank.length > 1 && top[1] === rank[1][1]; showTab('galera'); body.classList.add('ended');
+  $('endT').textContent = draw ? 'Empatou!' : top[0] === room.me ? 'Você levou essa!' : `${room.player(top[0])?.n || 'Alguém'} levou essa!`;
+  $('endL').replaceChildren(...rank.map(([id, s], i) => { const li = el('li', id === room.me ? 'me' : ''); li.append(el('b', '', i + 1), el('span', '', room.player(id)?.n || 'Saiu'), el('em', '', fmt(s))); return li; }));
+  $('again').hidden = !room.host; $('endW').hidden = room.host; (room.host ? $('again') : $('endX')).focus();
+}
+$('again').onclick = () => room.go(); $('endX').onclick = () => body.classList.remove('ended');
+function syncFriends() {
+  const ids = new Set(room.players.map(p => p.id));
+  for (const [id, f] of friends) if (id === room.me || !ids.has(id)) { f.remove(); friends.delete(id); }
+  for (const p of room.players) if (p.id !== room.me) { const f = friends.get(p.id); if (!f) { const nf = new Friend(scene, $('tags'), p); friends.set(p.id, nf); renderer.compile(nf.surfer.group, cam, scene); } else f.set(p); }
+}
+function galera() {
+  syncFriends(); $('out').hidden = room.on; $('in').hidden = !room.on;
+  const b = $('play'); b.disabled = room.on && !room.host && !room.live; b.textContent = !room.on ? 'Bora dropar' : room.live ? 'Voltar pra bateria' : room.host ? 'Começar bateria' : 'Esperando começar';
+  if (!room.on) return spots(); const s = SPOTS.find(x => x.id === room.spot); if (s && s !== spot && !playing) setSpot(s); spots();
+  $('code').textContent = room.code; $('where').textContent = `${spot.name}, ${room.dur / 60} minutos`;
+  $('who').replaceChildren(...room.players.map(p => { const li = el('li', '', p.n); if (p.id === room.me) li.append(el('i', '', 'você')); else if (p.id === 'h') li.append(el('i', '', 'criou a sala')); return li; }));
+  $('times').hidden = !room.host; $('times').replaceChildren(...TIMES.map(t => { const x = el('button', 'seg', t / 60 + ' min'); x.setAttribute('aria-pressed', t === room.dur); x.disabled = room.live; x.onclick = () => room.set('dur', t); return x; }));
+  $('local').hidden = !/^(localhost|127\.|\[::1)/.test(location.hostname);
+}
+const status = t => $('netMsg').textContent = t || '', link = () => location.origin + location.pathname + '?sala=' + room.code;
+async function enterRoom(fn, wait) {
+  nick = cleanName($('nick').value); if (!nick) { status('Bota teu nome ou apelido primeiro.'); return $('nick').focus(); }
+  store(); startAudio(); score = shown = 0; status(wait); const bs = $('out').querySelectorAll('button'); bs.forEach(b => b.disabled = true);
+  try { await fn(); status(''); } catch (e) { status(e.message); } bs.forEach(b => b.disabled = false);
+}
+$('nick').value = nick; $('make').onclick = () => enterRoom(() => room.create(nick, { ...look }, spot.id), 'Abrindo a sala...');
+$('joinF').onsubmit = e => { e.preventDefault(); const c = cleanCode($('codeIn').value); if (c.length < 6) return status('O código tem 6 letras e números.'); enterRoom(() => room.join(c, nick, { ...look }), 'Entrando na sala...'); };
+$('share').onclick = async () => {
+  const url = link(); if (input.touch && navigator.share) { try { await navigator.share({ title: document.title, text: 'Bora cair numa bateria?', url }); } catch { } return; }
+  try { await navigator.clipboard.writeText(url); $('share').textContent = 'Link copiado'; setTimeout(() => $('share').textContent = 'Chamar a galera', 1800); } catch { status(url); }
+};
+$('leave').onclick = () => { if (location.search) history.replaceState(null, '', location.pathname); room.leave(); };
+let beat66 = 0; setInterval(() => { if (room.on && (room.live || ++beat66 % 15 === 0)) room.sendState(pack(ride, score, !playing || paused)); }, 66);
+setInterval(rankHud, 200);
+
+$('presets').replaceChildren(...music.PRESETS.map(p => { const b = el('button', 'seg', p.name); b.onclick = () => music.play(p.url); return b; }));
+$('yt').onsubmit = e => { e.preventDefault(); $('ytErr').textContent = music.play($('ytUrl').value.trim()) ? '' : 'Esse link não rolou. Cola um vídeo ou playlist do YouTube.'; };
+$('dockX').onclick = music.stop;
+const snd = v => { setSound(v); document.querySelectorAll('.snd').forEach(b => { b.textContent = v ? 'Barulho do mar: ligado' : 'Barulho do mar: desligado'; b.setAttribute('aria-pressed', v); }); };
+document.querySelectorAll('.snd').forEach(b => b.onclick = () => { snd(!sound.on); store(); }); snd(save.sound !== false);
+
+body.classList.toggle('touch', input.touch); addEventListener('pointerdown', e => { if (e.pointerType === 'touch') body.classList.add('touch'); });
+initTouch($('zone'), $('knob'), $('bDown'), $('bGrab'));
+setSpot(spot); spots(); editor(); addEventListener('resize', resize); resize();
+
+let last = performance.now();
+renderer.setAnimationLoop(now => {
+  const ms = Math.max(0, now - last); last = now; if (window.__hold) return;
+  if (!paused) { const dt = Math.min(.034, ms / 1000), mine = playing && (!heat || (!warming() && room.left > 0)), inp = mine ? readInput(dt) : pilot(ride); if (mine && mirror()) inp.steer *= -1; tick(dt, inp); hud(); adapt(ms); }
+  if (heat && friends.size) { cam.updateMatrixWorld(); for (const p of room.players) { const f = friends.get(p.id); if (f) { f.surfer.front = frontOf(p.look); f.update(Math.min(.05, ms / 1000), ride.pos, cam, mirror(), innerWidth, innerHeight); } } }
+  renderer.render(scene, cam);
+});
+galera(); { const c = cleanCode(new URLSearchParams(location.search).get('sala')); if (c) { showTab('galera'); $('codeIn').value = c; status(nick ? 'Te chamaram pra uma bateria. É só entrar.' : 'Te chamaram pra uma bateria. Bota teu nome e entra.'); } }
+{ const g = renderer.getContext(), x = g.getExtension('WEBGL_debug_renderer_info'), name = x ? g.getParameter(x.UNMASKED_RENDERER_WEBGL) : '';
+  if (/swiftshader|basic render|llvmpipe|software/i.test(name)) $('warn').textContent = 'Seu navegador tá sem aceleração de vídeo e o jogo vai travar. Liga a opção "Usar aceleração gráfica" nas configurações dele, em Sistema, e abre de novo.'; }
+// usado só nos testes
+window.__surf = { room, friends, rankHud, ride, tick, hud, pilot, renderer, cam, scene, surfer, start, menu, setSpot, SPOTS, look, applyLook, music, render: () => renderer.render(scene, cam), stats: () => ({ ema, pr, quality, vb, score, combo: combo.join('+'), tris: renderer.info.render.triangles }) };

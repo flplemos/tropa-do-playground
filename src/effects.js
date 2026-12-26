@@ -1,0 +1,103 @@
+// Gotas, névoa e o rastro da prancha.
+import * as THREE from 'three';
+import { shared } from './scene.js';
+import { point, frame, newFrame, FLOW, H } from './wave.js';
+
+const R = (a, b) => a + Math.random() * (b - a);
+
+export class Spray {
+  constructor(scene, n = 1500) {
+    this.n = n; this.i = 0; this.acc = {};
+    this.p = new Float32Array(n * 3); this.d = new Float32Array(n * 3); // d: tamanho, alfa, semente
+    this.v = new Float32Array(n * 3); this.life = new Float32Array(n); this.max = new Float32Array(n).fill(1);
+    this.size = new Float32Array(n); this.grow = new Float32Array(n); this.a = new Float32Array(n); this.grav = new Float32Array(n);
+    const g = this.g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(this.p, 3).setUsage(THREE.DynamicDrawUsage));
+    g.setAttribute('aD', new THREE.BufferAttribute(this.d, 3).setUsage(THREE.DynamicDrawUsage));
+    this.uScale = { value: 500 };
+    this.m = new THREE.Points(g, new THREE.ShaderMaterial({
+      uniforms: { ...shared, uScale: this.uScale }, transparent: true, depthWrite: false,
+      vertexShader: `attribute vec3 aD; varying vec3 vD; varying float vZ; uniform float uScale;
+        void main(){ vD=aD; vec4 e=viewMatrix*vec4(position,1.); vZ=-e.z; gl_Position=projectionMatrix*e; gl_PointSize=aD.y<=0.?0.:min(aD.x*uScale/max(vZ,.3),320.); }`,
+      fragmentShader: `varying vec3 vD; varying float vZ; uniform sampler2D tN;
+        void main(){ vec2 c=gl_PointCoord-.5; float r=length(c)*2.; if(r>1.) discard;
+          float n=texture2D(tN,gl_PointCoord*.22+vD.z).r; float a=smoothstep(1.,.15,r+(n-.5)*1.1)*vD.y*smoothstep(.4,2.5,vZ);
+          gl_FragColor=vec4(mix(vec3(.62,.76,.84),vec3(1.,.95,.88),clamp(n*1.1-c.y*.7,0.,1.)),a);
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
+        }` }));
+    this.m.frustumCulled = false; this.m.renderOrder = 3; scene.add(this.m);
+  }
+  emit(x, y, z, vx, vy, vz, size, life, alpha, grow = 1, grav = 9) {
+    const i = this.i = (this.i + 1) % this.n;
+    this.p.set([x, y, z], i * 3); this.v.set([vx, vy, vz], i * 3);
+    this.life[i] = this.max[i] = life; this.size[i] = size; this.a[i] = alpha; this.grow[i] = grow; this.grav[i] = grav; this.d[i * 3 + 2] = Math.random();
+  }
+  rate(key, perSec, dt) { const v = (this.acc[key] || 0) + perSec * dt, n = Math.max(0, Math.floor(v)); this.acc[key] = v - n; return n; }
+  ambient(dt, q) {
+    const p = _p;
+    for (let k = this.rate('lip', 110 * q, dt); k-- > 0;) { const u = R(-10, 8); point(u, R(7.4, 8), p); this.emit(p.x, p.y, p.z, R(-4, -1), R(-1, 2), R(0, 2.5), R(.08, .3), R(.4, .9), .6, 1.5); }
+    for (let k = this.rate('hit', 210 * q, dt); k-- > 0;) { const u = R(-20, -1); point(u, 8, p); this.emit(u, R(0, .6), p.z + H * R(-.1, .3), R(-6, -1), R(2, 8), R(-1, 4), R(.5, 1.8), R(.6, 1.3), .55, 1.8, 9); }
+    for (let k = this.rate('mist', 90 * q, dt); k-- > 0;) { const u = R(-6, 22); point(u, R(4.9, 5.8), p); this.emit(p.x, p.y, p.z, R(-4, -1), R(.6, 2.6), R(-7, -3), R(.15, .6), R(.5, 1.2), .3, 2.5, 3); }
+    for (let k = this.rate('mound', 80 * q, dt); k-- > 0;) { const u = -14 - Math.pow(Math.random(), 1.6) * 50; point(u, R(5, 7.6), p); this.emit(p.x, p.y, p.z, R(-6, -2), R(1, 5), R(-2, 3), R(.7, 2), R(.5, 1.1), .38, 1.5, 9); }
+  }
+  burst(p, n, power, dir) { for (; n-- > 0;) this.emit(p.x + R(-.4, .4), p.y + R(0, .3), p.z + R(-.4, .4), dir.x + R(-1, 1) * power, dir.y + R(0, 1.2) * power, dir.z + R(-1, 1) * power, R(.12, .7), R(.5, 1.3), .7, 1.6); }
+  update(dt) {
+    const { p, v, d } = this;
+    for (let i = 0; i < this.n; i++) {
+      if (this.life[i] <= 0) { d[i * 3 + 1] = 0; continue; }
+      this.life[i] -= dt; const j = i * 3, k = 1 - Math.max(0, this.life[i]) / this.max[i], drag = 1 - 1.1 * dt;
+      v[j] = (v[j] + 4) * drag - 4; v[j + 1] = v[j + 1] * drag - this.grav[i] * dt; v[j + 2] = (v[j + 2] + 5) * drag - 5;
+      p[j] += v[j] * dt; p[j + 1] += v[j + 1] * dt; p[j + 2] += v[j + 2] * dt;
+      d[j] = this.size[i] * (1 + this.grow[i] * k); d[j + 1] = this.a[i] * Math.min(1, k * 10) * (1 - k);
+    }
+    this.g.attributes.position.needsUpdate = this.g.attributes.aD.needsUpdate = true;
+  }
+}
+const _p = new THREE.Vector3();
+
+export class Trail {
+  constructor(scene, n = 90) {
+    this.n = n; this.pts = []; this.t = 0;
+    const g = this.g = new THREE.BufferGeometry(), idx = [];
+    this.pos = new Float32Array(n * 6); this.dat = new Float32Array(n * 6);
+    g.setAttribute('position', new THREE.BufferAttribute(this.pos, 3)); g.setAttribute('aD', new THREE.BufferAttribute(this.dat, 3));
+    for (let i = 0; i < n - 1; i++) idx.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2);
+    g.setIndex(idx);
+    const m = new THREE.Mesh(g, new THREE.ShaderMaterial({
+      uniforms: shared, transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4,
+      vertexShader: `attribute vec3 aD; varying vec3 vD; void main(){ vD=aD; gl_Position=projectionMatrix*viewMatrix*vec4(position,1.); }`,
+      fragmentShader: `varying vec3 vD; uniform sampler2D tN;
+        void main(){ float e=abs(vD.x); vec2 w=vec2(vD.x*.12,vD.y*.16);
+          float n=texture2D(tN,w).g*.6+texture2D(tN,w*2.3).r*.6;
+          float edge=smoothstep(.35,.85,e)*smoothstep(1.,.9,e), body=(1.-smoothstep(.75,1.,e))*pow(vD.z,4.)*.9;
+          float a=smoothstep(.35,.95,n*.72+edge*.4+body*.5)*vD.z*(1.-smoothstep(.9,1.,e));
+          gl_FragColor=vec4(.93,.97,.98,a*.9);
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
+        }` }));
+    m.frustumCulled = false; m.renderOrder = 1; scene.add(m); this.f = newFrame(); this.dist = 0;
+  }
+  update(dt, vb, head) { // head: {u,q,w} ou null quando está no ar
+    const { pts, n, f } = this; this.t += dt; this.dist += dt * 9;
+    for (const p of pts) {
+      p.age += dt; p.u -= vb * dt; frame(p.u, p.q, f);
+      const steep = Math.sqrt(Math.max(0, 1 - f.normal.y * f.normal.y));
+      p.q = Math.max(8.4, p.q - (1.2 + FLOW * .45 * steep) * dt / f.len); p.w += dt * .22;
+    }
+    if (this.t > .03) { this.t = 0; pts.unshift({ u: head ? head.u : 0, q: head ? head.q : 13, w: head ? head.w : 0, age: head ? 0 : 99, d: this.dist }); if (pts.length > n) pts.pop(); }
+    let px, py, pz;
+    for (let i = 0; i < n; i++) {
+      const p = pts[Math.min(i, pts.length - 1)]; if (!p) return;
+      frame(p.u, p.q, f); const nx = pts[Math.min(i + 1, pts.length - 1)], pv = pts[Math.min(Math.max(0, i - 1), pts.length - 1)];
+      point(pv.u, pv.q, _a); point(nx.u, nx.q, _b); _a.sub(_b); if (_a.lengthSq() < 1e-6) _a.copy(f.along);
+      _a.cross(f.normal).normalize().multiplyScalar(p.w);
+      const o = f.pos.addScaledVector(f.normal, .05), al = pv.age > 50 || nx.age > 50 ? 0 : Math.max(0, 1 - p.age / 2.4) * Math.min(1, p.w * 4) * Math.min(1, p.age * 5);
+      this.pos.set([o.x - _a.x, o.y - _a.y, o.z - _a.z, o.x + _a.x, o.y + _a.y, o.z + _a.z], i * 6);
+      this.dat.set([-1, p.d, al, 1, p.d, al], i * 6);
+    }
+    this.g.attributes.position.needsUpdate = this.g.attributes.aD.needsUpdate = true;
+  }
+  clear() { this.pts.length = 0; this.dat.fill(0); this.g.attributes.aD.needsUpdate = true; }
+}
+const _a = new THREE.Vector3(), _b = new THREE.Vector3();

@@ -1,0 +1,42 @@
+// Os amigos na onda: recebe umas 15 posições por segundo de cada um e desenha o movimento contínuo entre elas.
+import * as THREE from 'three';
+import { Surfer } from './surfer.js';
+
+const V = () => new THREE.Vector3(), r3 = x => Math.round(x * 1000) / 1000, DELAY = 140;
+
+// a posição já é medida a partir de onde a onda quebra, então vale igual para todo mundo
+export const pack = (r, score, away) => [Math.round(performance.now()), ...[r.pos, r.fwd, r.up].flatMap(v => [r3(v.x), r3(v.y), r3(v.z)]), r3(r.crouch), r3(r.turn), r3(r.slide), r3(r.pose), r3(r.grab), r3(r.air),
+  (r.inTube ? 1 : 0) | (r.state === 'fall' ? 2 : 0) | (r.grabKind === 'Método' ? 4 : 0) | (away ? 8 : 0), Math.round(score)];
+
+export class Friend {
+  constructor(scene, labels, p) {
+    this.scene = scene; this.surfer = new Surfer(scene); this.buf = []; this.off = null; this.alpha = 0; this.wasDown = true;
+    this.s = { pos: V(), fwd: V().set(1, 0, 0), up: V().set(0, 1, 0), crouch: .4, turn: 0, slide: 0, pose: 0, grab: 0, air: 0, inTube: false, grabKind: '', snap: true };
+    this.mats = new Set(); this.surfer.group.traverse(o => { if (o.material) this.mats.add(o.material); });
+    for (const m of this.mats) { m.alphaHash = true; m.needsUpdate = true; } // deixa ele sumir aos poucos quando fica em cima de você
+    this.surfer.group.visible = false; this.label = document.createElement('div'); this.label.className = 'tag'; labels.append(this.label); this.set(p);
+  }
+  set(p) { this.look = p.look; this.surfer.setLook(p.look); this.label.textContent = p.n; }
+  push(d) {
+    const now = performance.now(), gap = now - d[0]; this.off = this.off == null || gap < this.off ? gap : this.off + (gap - this.off) * .01; // acerta o relógio dos dois
+    const last = this.buf.at(-1); if (last && d[0] <= last[0]) return; this.buf.push(d); if (this.buf.length > 24) this.buf.shift(); this.at = now;
+  }
+  update(dt, me, cam, mirror, w, h) {
+    const b = this.buf, t = performance.now() - this.off - DELAY; while (b.length > 2 && b[1][0] <= t) b.shift();
+    const A = b[0], B = b[1] || A, g = this.surfer.group;
+    if (!A || performance.now() - this.at > 3000 || A[16] & 10) return this.hide(); // caiu, saiu da água ou sem sinal
+    const k = B === A ? 0 : Math.min(1.15, Math.max(0, (t - A[0]) / (B[0] - A[0]))), m = i => A[i] + (B[i] - A[i]) * k, s = this.s;
+    s.pos.set(m(1), m(2), m(3)); s.fwd.set(m(4), m(5), m(6)); s.up.set(m(7), m(8), m(9)); if (s.fwd.lengthSq() < .01) s.fwd.set(1, 0, 0); s.fwd.normalize(); s.up.normalize();
+    s.crouch = m(10); s.turn = m(11); s.slide = m(12); s.pose = m(13); s.grab = m(14); s.air = m(15); s.inTube = !!(A[16] & 1); s.grabKind = A[16] & 4 ? 'Método' : 'Indy';
+    s.snap = this.wasDown; this.wasDown = false;
+    const near = Math.min((s.pos.distanceTo(me) - .7) / 1.5, (s.pos.distanceTo(cam.position) - 1.6) / 1.6), goal = Math.min(1, Math.max(.16, near));
+    this.alpha += (goal - this.alpha) * (1 - Math.exp(-dt * 7)); for (const x of this.mats) x.opacity = this.alpha;
+    g.visible = true; this.surfer.update(dt, s);
+    const p = _p.copy(s.pos).addScaledVector(s.up, .5); p.y += 1.35; p.project(cam);
+    const seen = p.z < 1 && Math.abs(p.x) < 1.05 && Math.abs(p.y) < 1.05; this.label.style.opacity = seen ? Math.max(.35, this.alpha) : 0;
+    if (seen) this.label.style.transform = `translate(${((mirror ? -p.x : p.x) * .5 + .5) * w}px,${(.5 - p.y * .5) * h}px) translate(-50%,-100%)`;
+  }
+  hide() { this.surfer.group.visible = false; this.label.style.opacity = 0; this.wasDown = true; }
+  remove() { this.scene.remove(this.surfer.group); this.surfer.board.geometry.dispose(); this.surfer.skel.dispose(); for (const m of this.mats) m.dispose(); this.label.remove(); }
+}
+const _p = V();

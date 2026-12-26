@@ -68,8 +68,9 @@ h1{font-size:clamp(34px,5.6vw,62px);line-height:.95;font-weight:900;font-stretch
 #p-musica{display:grid;gap:12px;font-size:15px;line-height:1.45}#p-musica[hidden]{display:none}#presets{display:flex;flex-wrap:wrap;gap:7px}#yt{display:flex;gap:8px}
 #ytUrl{flex:1;min-width:0;font:inherit;padding:10px 12px;border-radius:6px;border:1.5px solid #ffffff66;background:#04222fa0;color:#fff}#ytUrl::placeholder{color:#b9d0d4}#ytErr:empty{display:none}#ytErr,#warn{color:#ffd9a8;font-weight:600}
 .foot{display:flex;flex-wrap:wrap;row-gap:10px;align-items:center;gap:20px}.foot .cta{white-space:nowrap;flex:none}.foot p{flex:1 1 220px;font-size:14px;line-height:1.4;color:#e3f1f2}
-#dock{display:none;position:fixed;right:max(18px,env(safe-area-inset-right));bottom:max(18px,env(safe-area-inset-bottom));width:300px;height:200px;background:#000;border-radius:8px;z-index:5}.music #dock{display:block}#dock iframe{width:100%;height:100%;border:0;border-radius:8px}
-#dockX{position:absolute;right:0;top:-38px;padding:6px 12px;font-size:14px;font-weight:700;background:#04222fb0;border-radius:6px}
+#dock{display:none;position:fixed;right:max(18px,env(safe-area-inset-right));bottom:max(18px,env(safe-area-inset-bottom));width:200px;height:200px;background:#000;border-radius:8px;z-index:5}.music #dock{display:block}#dock iframe{width:100%;height:100%;border:0;border-radius:8px}
+#songRow{display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px}#songRow[hidden],#songB[hidden],#songN:empty{display:none}#songN{font-weight:700}
+#dockX{white-space:nowrap;position:absolute;right:0;top:-38px;padding:6px 12px;font-size:14px;font-weight:700;background:#04222fb0;border-radius:6px}
 #points{position:absolute;right:calc(max(18px,env(safe-area-inset-right)) + 62px);top:max(20px,env(safe-area-inset-top));text-align:right}#score{transform-origin:right center;font-size:40px;font-weight:850;font-stretch:120%;font-style:italic;line-height:1;font-variant-numeric:tabular-nums}#points small{display:block;font-size:13px;font-weight:600}
 #comboBox{position:absolute;left:0;right:0;bottom:max(26px,env(safe-area-inset-bottom));display:grid;justify-items:center;gap:8px}#leftBar{width:120px;height:4px;overflow:hidden;border-radius:2px}#left{height:100%;background:#ff5a36;transform:scaleX(0)}#combo{text-align:center;font-weight:700;font-size:18px;padding:0 24px}.touch #combo{font-size:14px}
 #tube.risk{color:#ffb199}
@@ -80,7 +81,8 @@ h1{font-size:clamp(34px,5.6vw,62px);line-height:.95;font-weight:900;font-stretch
 #clock{font-size:22px;font-weight:800;font-variant-numeric:tabular-nums;margin-top:8px}#clock.hot{color:#ffb199}body:not(.heat) :is(#rank,#clock,.inHeat),.heat .solo{display:none}
 body:not(.dono) .finish{display:none}
 #endS{display:none;flex-direction:column;align-items:center;justify-content:center;gap:20px;background:#04222fd0;pointer-events:auto;z-index:6}.ended #endS{display:flex}#endS h2{font-size:clamp(30px,6vw,52px);font-weight:900;font-stretch:120%;font-style:italic;text-align:center}#endL{width:min(340px,80vw);display:grid;gap:8px;font-size:19px}
-#p-galera{font-size:15px;line-height:1.45}#p-galera[hidden]{display:none}#out,#in{display:grid;gap:12px;justify-items:start}#out[hidden],#in[hidden],#times[hidden]{display:none}#pick{display:flex;align-items:center;justify-content:space-between;gap:12px;background:#04222f80;border-radius:8px;padding:10px 13px;margin-bottom:14px}#pick div{display:grid;min-width:0}#pick strong{font-size:19px;font-weight:800;font-stretch:112%;line-height:1.25}#pick span{font-size:13.5px;color:#d3e7e9;line-height:1.35}#pickB{flex:none}#pickB[hidden],.invite #pick{display:none}
+#p-galera{font-size:15px;line-height:1.45}#p-galera[hidden]{display:none}#out,#in{display:grid;gap:12px;justify-items:start}#out[hidden],#in[hidden],#times[hidden]{display:none}.touch #dock{bottom:auto;top:8px;right:calc(70px + env(safe-area-inset-right))}@media(orientation:landscape){.touch.music #points{right:auto;left:calc(200px + env(safe-area-inset-left));text-align:left}.touch.music #score{transform-origin:left center}}.touch #dockX{top:auto;bottom:-36px;right:auto;left:0}@media(orientation:portrait){.touch #dock{top:118px;right:12px}}
+#pick{display:flex;align-items:center;justify-content:space-between;gap:12px;background:#04222f80;border-radius:8px;padding:10px 13px;margin-bottom:14px}#pick div{display:grid;min-width:0}#pick strong{font-size:19px;font-weight:800;font-stretch:112%;line-height:1.25}#pick span{font-size:13.5px;color:#d3e7e9;line-height:1.35}#pickB{flex:none}#pickB[hidden],.invite #pick{display:none}
 .multi:not(.inRoom) .foot{display:none}
 #inviteF{display:none;gap:12px;justify-items:start}.invite #inviteF{display:grid}.invite :is(.tabs,#out,.foot){display:none}.lead,#waitT{font-size:17px;font-weight:650}#who .free{color:#d3e7e9;font-weight:500;font-size:14px;padding-left:22px}#who u{display:inline-block;width:14px;height:14px;border-radius:50%;margin-right:8px;vertical-align:-1px}.inRoom .foot p{display:none}
 :is(#out,#inviteF) label{display:grid;gap:5px;font-weight:650}
@@ -93,7 +95,7 @@ body:not(.dono) .finish{display:none}
 @media(max-width:560px){.spot{padding:9px 11px}.spot strong{font-size:16px}.row{grid-template-columns:96px 1fr;font-size:14px}.sw{width:31px;height:31px}}
 @media(max-height:460px){#rank i{height:12px;font-size:11px;line-height:12px}#pick{padding:6px 11px;margin-bottom:8px}#pick strong{font-size:16px}#pick span{font-size:12.5px}.lead,#waitT{font-size:15px}#in,#inviteF{gap:7px}#who{font-size:15px;display:flex;flex-wrap:wrap;gap:2px 16px}#who .free{padding-left:0}#code{font-size:24px}#pauseS{gap:7px}#pauseS h2{font-size:32px}#rank{margin-top:6px;font-size:12.5px;gap:1px;width:190px}#clock{font-size:18px;margin-top:3px}#endS{gap:9px}#endL{font-size:15px;gap:3px}#menu{padding-top:14px;padding-bottom:14px;gap:4px}h1{font-size:25px}h1 span{display:inline}h1 small{font-size:.66em;margin-top:.15em}.box{gap:8px}.cta{padding:10px 24px;font-size:17px}.foot p{flex:1 1 220px;font-size:13px}#msg{top:50px}#hype{top:108px;font-size:15px}#msg b{font-size:21px}#kmh{font-size:40px}#score{font-size:30px}}
 </style>
-<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js","./src/wave.js":"./src/wave.js?v=29","./src/scene.js":"./src/scene.js?v=29","./src/surfer.js":"./src/surfer.js?v=29","./src/effects.js":"./src/effects.js?v=29","./src/ride.js":"./src/ride.js?v=29","./src/spots.js":"./src/spots.js?v=29","./src/input.js":"./src/input.js?v=29","./src/audio.js":"./src/audio.js?v=29","./src/music.js":"./src/music.js?v=29","./src/net.js":"./src/net.js?v=29","./src/friends.js":"./src/friends.js?v=29"}}</script>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js","./src/wave.js":"./src/wave.js?v=34","./src/scene.js":"./src/scene.js?v=34","./src/surfer.js":"./src/surfer.js?v=34","./src/effects.js":"./src/effects.js?v=34","./src/ride.js":"./src/ride.js?v=34","./src/spots.js":"./src/spots.js?v=34","./src/input.js":"./src/input.js?v=34","./src/audio.js":"./src/audio.js?v=34","./src/music.js":"./src/music.js?v=34","./src/net.js":"./src/net.js?v=34","./src/friends.js":"./src/friends.js?v=34"}}</script>
 </head><body>
 <canvas id="c"></canvas><div class="lay" id="flash"></div>
 <div class="lay" id="hud"><div id="tags"></div>
@@ -116,13 +118,14 @@ body:not(.dono) .finish{display:none}
         <button class="seg main" id="make">Criar sala</button>
         <form id="joinF"><label>Já tem um código?<input id="codeIn" class="field" maxlength="6" autocomplete="off" autocapitalize="characters" spellcheck="false"></label><button class="seg">Entrar</button></form></div>
       <div id="in" hidden><p id="waitT"></p><ul id="who"></ul><div class="codeRow"><strong id="code"></strong><button class="seg main" id="share">Chamar a galera</button></div><p id="where"></p>
+        <div id="songRow"><span id="songT"></span><button class="seg" id="songB"></button></div>
         <div class="opts" id="times" role="group" aria-label="Tempo da bateria"></div><p id="local" class="soft">Nesse endereço (localhost) o link só abre neste computador. Pra galera entrar, o jogo precisa estar publicado.</p><button class="seg finish">Encerrar bateria</button><button class="seg" id="leave">Sair da sala</button></div>
       <p id="netMsg" role="status"></p></div>
     <div class="panel" id="p-surfista" hidden><div id="editor"></div></div>
     <div class="panel" id="p-musica" hidden>
-      <div class="k" style="display:grid;gap:12px"><p>Escolhe um som ou cola um link do YouTube. Ele fica rolando no canto da tela enquanto você surfa.</p><div id="presets"></div>
+      <div style="display:grid;gap:12px"><p>Escolhe um som ou cola um link do YouTube. Ele fica rolando no canto da tela enquanto você surfa.</p><p id="songN"></p><div id="presets"></div>
       <form id="yt"><input id="ytUrl" aria-label="Link do YouTube" placeholder="Cola o link aqui" autocomplete="off"><button class="seg">Dar play</button></form><p id="ytErr" role="alert"></p></div>
-      <p class="t">No celular o player ia ficar em cima dos controles. Bota um som em outro app e cai no mar.</p>
+      <p class="t">Se não começar sozinho, toca no play do vídeo.</p>
       <div><button class="seg snd"></button></div></div>
     <p id="warn" role="alert"></p>
     <div class="foot"><button class="cta" id="play" disabled>Carregando</button>
@@ -134,5 +137,5 @@ body:not(.dono) .finish{display:none}
 <div class="lay" id="endS" role="dialog" aria-labelledby="endT"><h2 id="endT"></h2><ol id="endL"></ol><button class="cta" id="again">Mais uma</button><p id="endW">Quem criou a sala começa a próxima.</p><button class="plain" id="endX">Voltar pra sala</button></div>
 <style>body:not(.playing) #hud2{display:none}</style>
 <script>addEventListener('error',e=>{if(e.target.tagName==='LINK')return;const w=document.getElementById('warn');if(!w.textContent)w.textContent='O jogo não abriu: '+(e.message||'algum arquivo não carregou. Dá uma olhada na internet e recarrega.')},true)</script>
-<script type="module" src="src/main.js?v=29"></script>
+<script type="module" src="src/main.js?v=34"></script>
 </body></html>

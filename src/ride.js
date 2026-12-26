@@ -193,7 +193,7 @@ export class Ride {
     this.th = this.th0 + (Math.PI * 2 + .55 - this.th0) * e; frame(this.u, this.q, this.f);
     this.pos.copy(this.f.pos).addScaledVector(this.f.normal, .28 * arc); if (k < .25) this.pos.lerp(this.s0, 1 - ss(0, .25, k)); _u.copy(this.f.normal).lerp(_Y, .45 * arc).normalize(); this.setDir(this.th, _u);
     this.turn = .75 * arc; this.slide = .5 * arc; this.crouch = .45 + .4 * arc; this.air = .35 * arc;
-    if (k >= 1) { Object.assign(this, { state: 'surf', th: .55, v: clamp(this.v * .92, 8.5, 14), air: 0, last: .9, ext: .9 }); this.award('Club Sandwich', 400); }
+    if (k >= 1) { Object.assign(this, { state: 'surf', th: .55, v: clamp(this.v * .92, 8.5, 14), air: 0, last: .9, ext: .9 }); this.award('360', 400); }
   }
   launch(vy) {
     Object.assign(this, { state: 'air', t: 0, inTube: false, th0: this.th, spin: 0, spinV: 0, grab: 0, grabKind: '', grabs: {}, vx: this.v * Math.cos(this.th), T: clamp(vy * .155, .7, 1.75), h: clamp(vy * vy / 26, .7, 5), hang: 0, lipT: 0, slide: 0, arc: null, cb: null });
@@ -202,7 +202,8 @@ export class Ride {
   }
   fly(dt, inp, vb) {
     if (this.tap && !this.held && this.t < .14 && this.sinceP < .24) return this.goSpin(); // era só um toque, solto na hora de decolar: vira a batida rodando
-    this.t += dt; const k = Math.min(1, this.t / this.T), arc = 4 * k * (1 - k);
+    const sup = this.grabKind === 'Superman' ? this.grab : 0;
+    this.t += dt * (1 - .35 * sup); const k = Math.min(1, this.t / this.T), arc = 4 * k * (1 - k); // esticado, plana um pouco mais: dá tempo de voltar
     this.spinV += (inp.steer * 7.4 - this.spinV) * (1 - Math.exp(-dt * 7)); this.spin += this.spinV * dt;
     const full = Math.round(this.spin / (Math.PI * 2)) * Math.PI * 2;
     if (Math.abs(inp.steer) < .1) this.spin += (full - this.spin) * 2.6 * dt;
@@ -213,10 +214,14 @@ export class Ride {
     const up = _u.copy(this.n0).lerp(this.f.normal, e).lerp(_Y, arc * .75).normalize();
     this.setDir(this.th0 + (.75 - this.th0) * e + this.spin, up);
     this.fwd.y += (1 - 2 * k) * .35 * arc; this.fwd.normalize();
+    if (sup) { // Superman: prancha e corpo na vertical, bico para o céu
+      const el = Math.asin(clamp(this.fwd.y, -1, 1)), ax = this.a.crossVectors(this.fwd, _Y).normalize(), g = ss(0, 1, sup) * (1.38 - el);
+      this.fwd.applyAxisAngle(ax, g); this.up.applyAxisAngle(ax, g); this.pos.y += .75 * ss(0, 1, sup);
+    }
     // grabs: ↑ = Indy (mão de trás) · ↓ = Método (mão da frente) · os dois = Double Grab · ↑ duas vezes e segura = Superman
-    const want = k > .08 && k < .84 ? (this.twice ? 'Superman' : inp.grab && inp.brake ? 'Double Grab' : inp.grab ? 'Indy' : inp.brake ? 'Método' : '') : '';
+    const want = k > .08 && k < .84 ? (this.twice ? (k < .6 ? 'Superman' : '') : inp.grab && inp.brake ? 'Double Grab' : inp.grab ? 'Indy' : inp.brake ? 'Método' : '') : '';
     if (want && want !== this.grabKind && (this.grab < .3 || want === 'Double Grab')) this.grabKind = want;
-    const holding = want && want === this.grabKind; this.grab += ((holding ? 1 : 0) - this.grab) * (1 - Math.exp(-dt * 13)); if (holding) this.grabs[want] = (this.grabs[want] || 0) + dt;
+    const holding = want && want === this.grabKind; this.grab += ((holding ? 1 : 0) - this.grab) * (1 - Math.exp(-dt * (this.grabKind === 'Superman' ? 8 : 13))); if (this.grabKind === 'Superman') this.grab = Math.min(this.grab, 1 - ss(.58, .9, k)); /* solta sozinho e volta a pisar na prancha antes do pouso */ if (holding) this.grabs[want] = (this.grabs[want] || 0) + dt;
     this.turn = inp.steer * .6; this.crouch = Math.max(.35 + arc * .4, this.grab); this.air = Math.min(1, arc * 1.5);
     if (k >= 1) {
       this.air = 0; if (Math.abs(this.spin - full) > 1.25 || Math.abs(this.spinV) > 5.8) return this.fall('spin');

@@ -200,6 +200,7 @@ export class Surfer {
     o.position.addScaledVector(BU, .05);
     const at = (x, y, z) => V().copy(o.position).addScaledVector(F, x * S).addScaledVector(BU, y * S).addScaledVector(side, z * S);
     const U = this.U.copy(BU).lerp(UP, .3).addScaledVector(side, lean * .30).normalize(), toe = V().copy(side).multiplyScalar(-sg); // toe = lado dos dedos do pé
+    if (s.grabKind === 'Superman') U.lerp(BU, s.grab).normalize(); // na vertical, "para cima" é o deck da prancha
     const mixv = (...a) => { const v = V(); for (let i = 0; i < a.length; i += 2) v.addScaledVector(a[i], a[i + 1]); return v; };
     // pés: o de trás em cima das quilhas, o da frente logo depois do meio
     const kind = s.grabKind, pig = sg < 0 ? tb : 0, // tubo de backside: agacha e segura a borda
@@ -208,7 +209,7 @@ export class Surfer {
     if (sup) { pel.lerp(at(-.52, .40, 0), sup); fF.lerp(at(-1.30, .50, -.10 * sg), sup); fB.lerp(at(-1.34, .46, .10 * sg), sup); } // Superman: corpo esticado atrás da prancha
     // tronco aberto para a frente da prancha, girando junto com a curva
     const open = (sg > 0 ? .62 : .82) + tb * .12, cd = mixv(toe, Math.cos(open), F, Math.sin(open), side, lean * .34, F, sl * -.12);
-    const tor = mixv(U, 1, toe, .05 + cr * .34 + kind === 'Double Grab' ? .3 * s.grab : met * -.95 + (kind === 'Indy' ? .45 * s.grab : 0) + pig * .6, F, .14 + cr * .14 + met * .4 + (kind === 'Double Grab' ? .5 * s.grab : 0), side, lean * .1).normalize();
+    const tor = mixv(U, 1, toe, .05 + cr * .34 + met * -.95 + ({ Indy: .45, 'Double Grab': .3 }[kind] || 0) * s.grab + pig * .6, F, .14 + cr * .14 + met * .4 + (kind === 'Double Grab' ? .5 * s.grab : 0), side, lean * .1).normalize();
     if (sup) tor.lerp(mixv(F, 1, U, .12), sup).normalize();
     if (sup) cd.lerp(mixv(U, -1, F, .1), sup * .97); cd.addScaledVector(tor, -cd.dot(tor)).normalize(); const sx = V().crossVectors(cd, tor); // ombro direito
     const hd0 = mixv(toe, .85, F, .45, side, lean * .4), hU = mixv(U, 1, toe, .1).normalize(); if (sup) { hU.lerp(F, sup * .97).normalize(); hd0.lerp(mixv(U, -1), sup * .97); hd0.addScaledVector(hU, -hd0.dot(hU)).normalize(); }

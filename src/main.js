@@ -89,7 +89,7 @@ function trick(t, r) {
   const pts = Math.max(10, Math.round(t.pts / (1 + rep * .5) * mult() / 10) * 10); addScore(pts);
   say(t.name, combo.length > 1 ? multTxt() : '', t.strong); flyPoints(pts);
   const st = CALLS.streak[combo.length];
-  if (st) hype(st); else if (/Superman/.test(t.name)) hype(pick(CALLS.sup)); else if (/Indy|Método|Double/.test(t.name)) hype(pick(CALLS.grab)); else if (t.name === 'Club Sandwich') hype(pick(CALLS.club)); else if (/^Aéreo/.test(t.name)) hype(pick(CALLS.air)); else if (t.name === 'Floater') hype(pick(CALLS.float)); else if (t.name === 'Tubo') hype(pick(CALLS.tube)); else if (/roundhouse/.test(t.name)) hype(pick(CALLS.round)); else if (t.strong) hype(pick(CALLS.strong));
+  if (st) hype(st); else if (/Superman/.test(t.name)) hype(pick(CALLS.sup)); else if (/Indy|Método|Double/.test(t.name)) hype(pick(CALLS.grab)); else if (t.name === '360') hype(pick(CALLS.club)); else if (/^Aéreo/.test(t.name)) hype(pick(CALLS.air)); else if (t.name === 'Floater') hype(pick(CALLS.float)); else if (t.name === 'Tubo') hype(pick(CALLS.tube)); else if (/roundhouse/.test(t.name)) hype(pick(CALLS.round)); else if (t.strong) hype(pick(CALLS.strong));
 }
 function milestones() { // comemora marcas redondas e recorde
   const old = best[spot.id] || 0; if (!beat && old > 0 && score > old) { beat = true; hype('Sua melhor sessão nesse pico!'); return; }
@@ -106,7 +106,7 @@ function onEvent(e, r) {
   if (e === 'bottom') { spray.burst(r.pos, Math.round(14 + 26 * r.bt), 1.6, { x: -5, y: 1.6, z: 3 }); splash(.3 + r.bt * .3); }
   if (e === 'trick') {
     const t = r.trick; if (playing && (!heat || (!warming() && !room.over))) { trick(t, r); if (heat) room.sendTrick(t.name, t.pts); }
-    if (/Batida|Snap|Rasgada|Cutback|Club/.test(t.name)) { spray.burst(tmp.copy(r.pos).addScaledVector(r.fwd, -.6), Math.round(30 + 90 * t.power), 2.2 + 2.4 * t.power, { x: -5 - r.fwd.x * 2, y: 3.6 + 2.5 * t.power, z: -r.fwd.z * 3 }); splash(.5 + t.power * .5); shake = Math.max(shake, .12 + t.power * .2); }
+    if (/Batida|Snap|Rasgada|Cutback|^360/.test(t.name)) { spray.burst(tmp.copy(r.pos).addScaledVector(r.fwd, -.6), Math.round(30 + 90 * t.power), 2.2 + 2.4 * t.power, { x: -5 - r.fwd.x * 2, y: 3.6 + 2.5 * t.power, z: -r.fwd.z * 3 }); splash(.5 + t.power * .5); shake = Math.max(shake, .12 + t.power * .2); }
   }
   if (e === 'fall') { spray.burst(r.pos, 90, 4, { x: -4, y: 4, z: 1 }); shake = .6; splash(1); say('Vaca!', pick(REASON[r.why])); combo = []; saveBest(); }
 }
@@ -239,8 +239,21 @@ function syncFriends() {
 let picking = false; // veio do "Trocar" da aba Multiplayer: depois de escolher o pico, volta para ela
 function pickHud() { $('pickN').textContent = spot.name; $('pickP').textContent = `${spot.place}. ${spot.dir === 'esq' ? 'Esquerda' : 'Direita'}, ${spot.size}`; $('pickB').hidden = room.on && (!room.host || room.live); }
 $('pickB').onclick = () => { showTab('pico'); picking = true; $('spots').querySelector('[aria-pressed=true]')?.focus(); };
+// ---------- som da sala: o host é o DJ; cada um pode fechar ou botar o seu
+let follow = true, heard = ''; const isTouch = () => body.classList.contains('touch');
+function songHud() {
+  const guest = room.on && !room.host;
+  if (guest && room.song !== heard) { heard = room.song; if (follow) { if (!heard) music.stop(); else if (music.now !== heard) music.play(heard); } }
+  const s = room.song, along = follow && music.now === s; $('songRow').hidden = guest && !s;
+  $('songT').textContent = !s ? 'Sala sem som' : (guest ? 'Som do host: ' : 'Som da sala: ') + music.title(s);
+  $('songB').textContent = guest ? 'Ouvir junto' : s ? 'Trocar som' : 'Escolher som'; $('songB').hidden = guest && along;
+  $('songN').textContent = !room.on ? '' : guest ? 'O som que você botar aqui toca só pra você.' : 'Você é o host: o som que botar aqui toca pra sala toda.';
+  $('dockX').textContent = room.host && s ? 'Tirar o som da sala' : 'Tirar o som';
+}
+function putSong(url) { if (!music.play(url)) return false; follow = false; if (room.host) room.setSong(music.now); songHud(); return true; }
+$('songB').onclick = () => { if (room.host) return showTab('musica'); follow = true; music.play(room.song); songHud(); };
 function galera() {
-  syncFriends(); $('out').hidden = room.on; $('in').hidden = !room.on;
+  songHud(); syncFriends(); $('out').hidden = room.on; $('in').hidden = !room.on;
   const b = $('play'); b.disabled = room.on && !room.host && !room.live; b.textContent = !room.on ? 'Bora dropar' : room.live ? (room.player(room.me)?.score ? 'Voltar pra bateria' : 'Entrar na bateria') : room.host ? (room.players.length > 1 ? 'Começar pra todo mundo' : 'Começar sozinho') : 'Esperando começar';
   body.classList.toggle('inRoom', room.on); if (room.on) body.classList.remove('invite');
   if (!room.on) { body.classList.remove('dono'); pickHud(); return spots(); } const s = SPOTS.find(x => x.id === room.spot); if (s && s !== spot && !playing) setSpot(s); spots(); pickHud();
@@ -254,7 +267,8 @@ function galera() {
 const status = t => $('netMsg').textContent = t || '', link = () => location.origin + location.pathname + '?sala=' + room.code;
 async function enterRoom(fn, wait) {
   nick = cleanName($(body.classList.contains('invite') ? 'nick2' : 'nick').value); if (!nick) { status('Bota teu nome ou apelido primeiro.'); return $(body.classList.contains('invite') ? 'nick2' : 'nick').focus(); }
-  $('nick').value = $('nick2').value = nick; store(); startAudio(); score = shown = 0; await connecting(fn, wait);
+  $('nick').value = $('nick2').value = nick; store(); startAudio(); score = shown = 0; follow = !isTouch(); heard = ''; await connecting(fn, wait); // no celular o player cobre parte da onda: só abre se a pessoa quiser
+  if (room.host) room.setSong(music.now);
 }
 async function connecting(fn, wait) {
   status(wait); body.classList.add('busy'); const bs = document.querySelectorAll('#out button, #enter'); bs.forEach(b => b.disabled = true);
@@ -276,9 +290,9 @@ let beats = 0; setInterval(() => { if (room.on && (room.live || ++beats % 20 ===
 setInterval(() => { room.measure(); if (room.on && !playing) document.querySelectorAll('#who [data-id]').forEach(x => signal(x, x.dataset.id, true)); }, 1000);
 setInterval(rankHud, 200);
 
-$('presets').replaceChildren(...music.PRESETS.map(p => { const b = el('button', 'seg', p.name); b.onclick = () => music.play(p.url); return b; }));
-$('yt').onsubmit = e => { e.preventDefault(); $('ytErr').textContent = music.play($('ytUrl').value.trim()) ? '' : 'Esse link não rolou. Cola um vídeo ou playlist do YouTube.'; };
-$('dockX').onclick = music.stop;
+$('presets').replaceChildren(...music.PRESETS.map(p => { const b = el('button', 'seg', p.name); b.onclick = () => { $('ytErr').textContent = ''; putSong(p.url); }; return b; }));
+$('yt').onsubmit = e => { e.preventDefault(); $('ytErr').textContent = putSong($('ytUrl').value.trim()) ? '' : 'Esse link não rolou. Cola um vídeo ou playlist do YouTube.'; };
+$('dockX').onclick = () => { music.stop(); follow = false; if (room.host) room.setSong(''); songHud(); };
 const snd = v => { setSound(v); document.querySelectorAll('.snd').forEach(b => { b.textContent = v ? 'Barulho do mar: ligado' : 'Barulho do mar: desligado'; b.setAttribute('aria-pressed', v); }); };
 document.querySelectorAll('.snd').forEach(b => b.onclick = () => { snd(!sound.on); store(); }); snd(save.sound !== false);
 

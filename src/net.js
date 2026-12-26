@@ -4,6 +4,7 @@ const LIB = 'https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js', SRI 
 const PRE = 'surf-bateria-', ABC = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789', LEN = 6;
 export const MAX = 6, WARM = 3.2, TIMES = [120, 180, 300, 0]; // 0 = tempo livre
 
+const ICE = { iceServers: [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] }] }, sleep = ms => new Promise(r => setTimeout(r, ms));
 const newCode = () => [...crypto.getRandomValues(new Uint8Array(LEN))].map(n => ABC[n % ABC.length]).join('');
 export const cleanCode = t => String(t || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, LEN);
 export const cleanName = t => String(t || '').replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, 14);
@@ -17,14 +18,17 @@ const load = () => window.Peer ? Promise.resolve() : lib ??= new Promise((ok, no
   s.onerror = e => { e.stopPropagation?.(); lib = null; s.remove(); no(new Error('network')); }; document.head.append(s);
 });
 const WHY = {
-  'peer-unavailable': 'Essa sala não existe ou já fechou. Confere o código.', full: `A sala tá cheia: cabem ${MAX} na mesma onda.`, timeout: 'Não deu pra conectar com a sala. Tenta de novo ou troca de internet.',
-  closed: 'A sala fechou: quem criou saiu ou caiu a conexão.', 'browser-incompatible': 'Esse navegador não abre salas. Tenta no Chrome, Edge ou Safari atualizado.',
+  'peer-unavailable': 'Essa sala não existe ou já fechou. Confere o código.', full: `A sala tá cheia: cabem ${MAX} na mesma onda.`, timeout: 'A sala existe, mas a tua internet ou a de quem criou não deixou conectar. Troca do Wi-Fi pro 4G (ou o contrário) e tenta de novo.',
+  closed: 'Quem criou a sala saiu, e ela fechou.', 'browser-incompatible': 'Esse navegador não abre salas. Tenta no Chrome, Edge ou Safari atualizado.',
 };
+const fail = k => Object.assign(new Error(why(k)), { key: k });
 const why = k => WHY[k] || 'Não deu pra conectar. Dá uma olhada na internet e tenta de novo.';
 
 export class Room {
   // on: { change, go(left), state(id, d), trick(id, name, pts), end(rank), closed(texto) }
-  constructor(on, cleanLook) { this.cb = on; this.cleanLook = cleanLook; this.clear(); }
+  constructor(on, cleanLook) { this.cb = on; this.cleanLook = cleanLook; this.key = newCode() + newCode(); this.clear();
+    // no celular, trocar de app derruba a ligação com o servidor: ao voltar, religa na hora
+    document.addEventListener('visibilitychange', () => { const p = this.peer; if (!document.hidden && p?.disconnected && !p.destroyed) p.reconnect(); }); }
   clear() { Object.assign(this, { on: false, host: false, code: '', me: '', players: [], spot: '', dur: TIMES[1], live: false, endAt: 0, peer: null, hub: null, links: new Map() }); }
   get left() { return this.live ? Math.max(0, (this.endAt - performance.now()) / 1000) : 0; }
   get free() { return !this.dur; }
@@ -32,45 +36,55 @@ export class Room {
   player(id) { return this.players.find(p => p.id === id); }
 
   async create(name, look, spot) {
-    await this.open(name, look, async () => {
+    await this.open(async turn => {
       for (let i = 0; ; i++) {
         const code = newCode();
-        try { this.peer = await this.connect(PRE + code); this.code = code; break; } catch (e) { if (e.message !== 'unavailable-id' || i > 4) throw e; }
+        try { this.peer = await this.connect(turn, PRE + code); this.code = code; break; } catch (e) { if (e.message !== 'unavailable-id' || i > 4) throw e; }
       }
       Object.assign(this, { on: true, host: true, me: 'h', spot, players: [{ id: 'h', n: name, look, slot: 0, score: 0 }] });
       this.peer.on('connection', c => this.accept(c));
     });
   }
-  async join(code, name, look) {
-    await this.open(name, look, async () => {
-      this.peer = await this.connect();
-      await new Promise((ok, no) => {
-        const c = this.hub = this.peer.connect(PRE + code, { reliable: true, serialization: 'json' }), late = setTimeout(() => no(new Error('timeout')), 15000);
-        this.peer.on('error', e => { clearTimeout(late); no(new Error(e.type)); });
-        c.on('open', () => c.send({ t: 'hi', n: name, l: look }));
-        c.on('data', m => {
-          if (!m || typeof m !== 'object') return;
-          if (m.t === 'full') { clearTimeout(late); return no(new Error('full')); }
-          if (m.t === 'room' && !this.on) { clearTimeout(late); Object.assign(this, { on: true, host: false, code }); this.hear(m); return ok(); }
-          if (this.on) this.hear(m);
-        });
-        c.on('close', () => { clearTimeout(late); no(new Error('closed')); if (this.on && this.hub === c) this.leave(WHY.closed); });
+  // wait: chamado enquanto a sala não responde (ex.: quem criou trocou de app no celular); sem ele, desiste na primeira
+  async join(code, name, look, wait) {
+    for (let i = 0; ; i++) {
+      try { return await this.open(turn => this.dial(turn, code, name, look)); }
+      catch (e) { if (!wait || i >= (e.key === 'timeout' ? 1 : 14) || !['peer-unavailable', 'timeout', 'network', 'disconnected', 'server-error', 'socket-error', 'socket-closed', 'closed'].includes(e.key)) throw e; }
+      const turn = this.turn = {}; wait(); await sleep(2500); if (this.turn !== turn) throw fail('cancel');
+    }
+  }
+  async dial(turn, code, name, look) {
+    this.peer = await this.connect(turn);
+    await new Promise((ok, no) => {
+      const c = this.hub = this.peer.connect(PRE + code, { reliable: true, serialization: 'json' }), late = setTimeout(() => no(new Error('timeout')), 15000), stop = k => { clearTimeout(late); no(new Error(k)); };
+      this.peer.on('error', e => stop(e.type));
+      c.on('open', () => c.send({ t: 'hi', n: name, l: look, k: this.key }));
+      c.on('data', m => {
+        if (!m || typeof m !== 'object' || this.hub !== c) return;
+        if (m.t === 'full') return stop('full');
+        if (m.t === 'bye') return this.on ? this.leave(WHY.closed) : stop('closed');
+        if (m.t === 'room' && !this.on) { clearTimeout(late); Object.assign(this, { on: true, host: false, code }); this.hear(m); return ok(); }
+        if (this.on) this.hear(m);
       });
+      c.on('close', () => { stop('closed'); if (this.on && this.hub === c) { this.leave(); this.cb.lost(code); } }); // caiu sem querer: tenta voltar
     });
   }
-  async open(name, look, fn) {
-    this.leave(); const turn = this.turn = {};
-    try { await load(); await fn(); if (this.turn !== turn) return; this.cb.change(); } catch (e) { this.peer?.destroy(); this.clear(); throw new Error(why(e.message)); }
+  async open(fn) {
+    if (this.on) this.leave(); else { this.peer?.destroy(); this.clear(); } const turn = this.turn = {};
+    try { await load(); await fn(turn); this.cb.change(); } catch (e) { if (this.turn !== turn) throw fail('cancel'); this.peer?.destroy(); this.clear(); throw fail(e.message); }
   }
-  connect(id) {
+  connect(turn, id) {
     return new Promise((ok, no) => {
-      const p = id ? new window.Peer(id) : new window.Peer(), late = setTimeout(() => { p.destroy(); no(new Error('timeout')); }, 12000);
-      p.on('open', () => { clearTimeout(late); ok(p); }); p.on('error', e => { clearTimeout(late); if (!p.open) p.destroy(); no(new Error(e.type)); });
-      p.on('disconnected', () => { if (!p.destroyed) setTimeout(() => { if (!p.destroyed && p.disconnected) p.reconnect(); }, 2000); }); // volta a aceitar gente nova
+      const o = { config: ICE }, p = id ? new window.Peer(id, o) : new window.Peer(o); let ready = false;
+      const late = setTimeout(() => { p.destroy(); no(new Error('network')); }, 12000);
+      p.on('open', () => { if (ready) return; ready = true; clearTimeout(late); if (this.turn !== turn) { p.destroy(); return no(new Error('cancel')); } ok(p); });
+      p.on('error', e => { if (ready) return; clearTimeout(late); p.destroy(); no(new Error(e.type)); }); // depois de aberta, um erro passageiro não derruba a sala
+      p.on('disconnected', () => { if (!p.destroyed) setTimeout(() => { if (!p.destroyed && p.disconnected) p.reconnect(); }, 2000); });
     });
   }
   leave(text) {
-    const was = this.on, p = this.peer; clearInterval(this.beat); clearTimeout(this.endT); this.turn = null; this.clear(); p?.destroy();
+    const was = this.on, p = this.peer, bye = this.host && this.links.size; if (bye) this.cast({ t: 'bye' });
+    clearInterval(this.beat); this.beat = null; clearTimeout(this.endT); this.turn = null; this.clear(); if (bye) setTimeout(() => p?.destroy(), 300); else p?.destroy();
     if (was) { this.cb.closed(text || ''); this.cb.change(); }
   }
 
@@ -80,19 +94,25 @@ export class Room {
     c.on('data', m => {
       if (!m || typeof m !== 'object' || !this.on) return; seen();
       if (m.t === 'hi' && !id) {
+        const k = String(m.k || ''), old = k && [...this.links].find(([, l]) => l.k === k); let had = 0; // é a mesma pessoa voltando: troca a ligação e mantém os pontos
+        if (old) { had = this.player(old[0])?.score || 0; this.drop(old[0]); old[1].c.close(); }
         if (this.players.length >= MAX) { c.send({ t: 'full' }); return void setTimeout(() => c.close(), 500); }
         let slot = 1; while (this.players.some(p => p.slot === slot)) slot++;
-        id = 'g' + slot + '-' + newCode(); this.links.set(id, { c, at: performance.now() });
-        this.players.push({ id, n: cleanName(m.n) || 'Sem nome', look: this.cleanLook(m.l), slot, score: 0 }); this.sync();
-      } else if (!id) return;
+        id = 'g' + slot + '-' + newCode(); this.links.set(id, { c, k, at: performance.now() });
+        this.players.push({ id, n: cleanName(m.n) || 'Sem nome', look: this.cleanLook(m.l), slot, score: had }); this.sync(); if (!old) this.cb.joined(this.player(id).n);
+      } else if (!id || !this.links.has(id)) return;
       else if (m.t === 's') { const d = cleanState(m.d); if (d) { this.state(id, d); this.cast({ t: 's', id, d }, id); } }
       else if (m.t === 'trick') { const k = { t: 'trick', id, n: String(m.n).slice(0, 40), p: Math.round(num(m.p, 0, 99999)) }; this.cb.trick(id, k.n, k.p); this.cast(k, id); }
       else if (m.t === 'look') { this.player(id).look = this.cleanLook(m.l); this.sync(); }
     });
-    const bye = () => { if (!id || !this.links.delete(id)) return; this.players = this.players.filter(p => p.id !== id); if (this.on) this.sync(); };
-    c.on('close', bye); c.on('error', bye);
-    this.beat ||= setInterval(() => { for (const [k, l] of this.links) if (performance.now() - l.at > 12000) { this.links.delete(k); this.players = this.players.filter(p => p.id !== k); l.c.close(); this.sync(); } }, 3000);
+    const bye = () => { if (id && this.drop(id) && this.on) this.sync(); };
+    c.on('close', bye); c.on('error', bye); let last = performance.now();
+    this.beat ||= setInterval(() => {
+      const now = performance.now(), slept = now - last > 8000; last = now;
+      for (const [k, l] of this.links) if (slept) l.at = now; else if (now - l.at > 25000) { this.drop(k); l.c.close(); this.sync(); } // se quem dormiu fui eu, não tira ninguém
+    }, 3000);
   }
+  drop(id) { this.players = this.players.filter(p => p.id !== id); return this.links.delete(id); }
   cast(m, except) { for (const [id, l] of this.links) if (id !== except && l.c.open) l.c.send(m); }
   sync() {
     const players = this.players.map(({ id, n, look, slot, score }) => ({ id, n, look, slot, score }));
@@ -121,7 +141,7 @@ export class Room {
       this.me = String(m.me); this.spot = String(m.spot); this.dur = num(m.dur, 0, 600, 180);
       this.players = m.players.slice(0, MAX).map(p => ({ id: String(p.id), n: cleanName(p.n) || 'Sem nome', look: this.cleanLook(p.look), slot: num(p.slot, 0, MAX), score: num(p.score, 0, 1e7) }));
       const fresh = m.live && !this.live; this.live = !!m.live; if (fresh) this.endAt = performance.now() + num(m.left, 0, 400) * 1000;
-      this.cb.change(); if (fresh) this.cb.go(false);
+      this.cb.change();
     }
   }
 

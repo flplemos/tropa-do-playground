@@ -8,7 +8,7 @@ import { SPOTS } from './spots.js';
 import { initTouch, readInput, input } from './input.js';
 import { startAudio, setSound, sound, mix, splash } from './audio.js';
 import * as music from './music.js';
-import { Room, cleanCode, cleanName, TIMES } from './net.js';
+import { Room, cleanCode, cleanName, TIMES, MAX } from './net.js';
 import { Friend, pack } from './friends.js';
 
 const $ = id => document.getElementById(id), body = document.body, el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; };
@@ -56,6 +56,7 @@ function setSpot(s) {
 const friends = new Map(), feed = new Map(), room = new Room({
   change: () => galera(), go: fresh => enterHeat(fresh), end: rank => showEnd(rank), state: (id, d) => friends.get(id)?.push(d),
   trick: (id, name, pts) => { const f = friends.get(id); if (!f || !heat) return; feed.set(id, { x: `${name} +${fmt(pts)}`, t: performance.now() + 1600 }); if (f.surfer.group.visible) spray.burst(f.s.pos, 45, 2.6, { x: -5, y: 4.5, z: 0 }); },
+  joined: name => { if (!playing) status(`${name} entrou na sala.`); }, lost: code => comeBack(code),
   closed: text => { if (heat) menu(); body.classList.remove('ended'); if (text) { showTab('galera'); status(text); } },
 }, l => cleanLook(l));
 
@@ -228,21 +229,32 @@ function syncFriends() {
 }
 function galera() {
   syncFriends(); $('out').hidden = room.on; $('in').hidden = !room.on;
-  const b = $('play'); b.disabled = room.on && !room.host && !room.live; b.textContent = !room.on ? 'Bora dropar' : room.live ? 'Voltar pra bateria' : room.host ? 'Começar bateria' : 'Esperando começar';
+  const b = $('play'); b.disabled = room.on && !room.host && !room.live; b.textContent = !room.on ? 'Bora dropar' : room.live ? (room.player(room.me)?.score ? 'Voltar pra bateria' : 'Entrar na bateria') : room.host ? (room.players.length > 1 ? 'Começar pra todo mundo' : 'Começar sozinho') : 'Esperando começar';
+  body.classList.toggle('inRoom', room.on); if (room.on) body.classList.remove('invite');
   if (!room.on) { body.classList.remove('dono'); return spots(); } const s = SPOTS.find(x => x.id === room.spot); if (s && s !== spot && !playing) setSpot(s); spots();
   $('code').textContent = room.code; $('where').textContent = `${spot.name}, ${room.free ? 'tempo livre' : room.dur / 60 + ' minutos'}`;
-  $('who').replaceChildren(...room.players.map(p => { const li = el('li', '', p.n); if (p.id === room.me) li.append(el('i', '', 'você')); else if (p.id === 'h') li.append(el('i', '', 'criou a sala')); return li; }));
+  const n = room.players.length, boss = room.player('h')?.n || 'quem criou a sala';
+  $('waitT').textContent = room.live ? 'A bateria tá rolando. Entra aí!' : room.host ? (n > 1 ? 'Quando a galera toda estiver aqui, solta a bateria.' : 'Manda o link e espera a galera aparecer aqui.') : `${boss} vai soltar a bateria. Começa pra todo mundo junto.`;
+  $('who').replaceChildren(...room.players.map(p => { const li = el('li'), dot = el('u'); dot.style.background = LOOKS.shorts[p.look.shorts]; li.append(dot, el('span', '', p.n)); if (p.id === room.me) li.append(el('i', '', 'você')); else if (p.id === 'h') li.append(el('i', '', 'criou a sala')); return li; }), ...(n < MAX ? [el('li', 'free', n === MAX - 1 ? '1 vaga' : `${MAX - n} vagas`)] : []));
   $('times').hidden = !room.host; $('times').replaceChildren(...TIMES.map(t => { const x = el('button', 'seg', t ? t / 60 + ' min' : 'Livre'); x.setAttribute('aria-pressed', t === room.dur); x.disabled = room.live; x.onclick = () => room.set('dur', t); return x; }));
   body.classList.toggle('dono', room.host && room.live); $('local').hidden = !/^(localhost|127\.|\[::1)/.test(location.hostname);
 }
 const status = t => $('netMsg').textContent = t || '', link = () => location.origin + location.pathname + '?sala=' + room.code;
 async function enterRoom(fn, wait) {
-  nick = cleanName($('nick').value); if (!nick) { status('Bota teu nome ou apelido primeiro.'); return $('nick').focus(); }
-  store(); startAudio(); score = shown = 0; status(wait); const bs = $('out').querySelectorAll('button'); bs.forEach(b => b.disabled = true);
-  try { await fn(); status(''); } catch (e) { status(e.message); } bs.forEach(b => b.disabled = false);
+  nick = cleanName($(body.classList.contains('invite') ? 'nick2' : 'nick').value); if (!nick) { status('Bota teu nome ou apelido primeiro.'); return $(body.classList.contains('invite') ? 'nick2' : 'nick').focus(); }
+  $('nick').value = $('nick2').value = nick; store(); startAudio(); score = shown = 0; await connecting(fn, wait);
 }
-$('nick').value = nick; $('make').onclick = () => enterRoom(() => room.create(nick, { ...look }, spot.id), 'Abrindo a sala...');
+async function connecting(fn, wait) {
+  status(wait); body.classList.add('busy'); const bs = document.querySelectorAll('#out button, #enter'); bs.forEach(b => b.disabled = true);
+  try { await fn(); status(''); } catch (e) { if (e.key !== 'cancel') status(e.message); } bs.forEach(b => b.disabled = false); body.classList.remove('busy');
+}
+const holdOn = () => status('A sala ainda não respondeu. Quem criou precisa estar com o jogo aberto. Tentando de novo...');
+function comeBack(code) { if (heat) menu(); showTab('galera'); connecting(() => room.join(code, nick, { ...look }, () => status('Tentando voltar pra sala...')), 'A conexão caiu. Voltando pra sala...'); }
+let invited = '';
+$('nick').value = $('nick2').value = nick; $('make').onclick = () => enterRoom(() => room.create(nick, { ...look }, spot.id), 'Abrindo a sala...');
 $('joinF').onsubmit = e => { e.preventDefault(); const c = cleanCode($('codeIn').value); if (c.length < 6) return status('O código tem 6 letras e números.'); enterRoom(() => room.join(c, nick, { ...look }), 'Entrando na sala...'); };
+$('inviteF').onsubmit = e => { e.preventDefault(); enterRoom(() => room.join(invited, nick, { ...look }, holdOn), 'Entrando na sala...'); };
+$('alone').onclick = () => { room.leave(); body.classList.remove('invite'); history.replaceState(null, '', location.pathname); status(''); showTab('pico'); };
 $('share').onclick = async () => {
   const url = link(); if (input.touch && navigator.share) { try { await navigator.share({ title: document.title, text: 'Bora cair numa bateria?', url }); } catch { } return; }
   try { await navigator.clipboard.writeText(url); $('share').textContent = 'Link copiado'; setTimeout(() => $('share').textContent = 'Chamar a galera', 1800); } catch { status(url); }
@@ -268,7 +280,7 @@ renderer.setAnimationLoop(now => {
   if (heat && friends.size) { cam.updateMatrixWorld(); for (const p of room.players) { const f = friends.get(p.id); if (f) { f.surfer.front = frontOf(p.look); f.update(Math.min(.05, ms / 1000), ride.pos, cam, mirror(), innerWidth, innerHeight); } } }
   renderer.render(scene, cam);
 });
-galera(); { const c = cleanCode(new URLSearchParams(location.search).get('sala')); if (c) { showTab('galera'); $('codeIn').value = c; status(nick ? 'Te chamaram pra uma bateria. É só entrar.' : 'Te chamaram pra uma bateria. Bota teu nome e entra.'); } }
+galera(); { const c = cleanCode(new URLSearchParams(location.search).get('sala')); if (c.length === 6) { invited = c; showTab('galera'); body.classList.add('invite'); $('inviteC').textContent = c; } }
 { const g = renderer.getContext(), x = g.getExtension('WEBGL_debug_renderer_info'), name = x ? g.getParameter(x.UNMASKED_RENDERER_WEBGL) : '';
   if (/swiftshader|basic render|llvmpipe|software/i.test(name)) $('warn').textContent = 'Seu navegador tá sem aceleração de vídeo e o jogo vai travar. Liga a opção "Usar aceleração gráfica" nas configurações dele, em Sistema, e abre de novo.'; }
 // usado só nos testes

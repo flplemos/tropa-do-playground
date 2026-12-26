@@ -9,7 +9,7 @@ import { initTouch, readInput, input } from './input.js';
 import { startAudio, setSound, sound, mix, splash } from './audio.js';
 import * as music from './music.js';
 import { Room, cleanCode, cleanName, TIMES, MAX } from './net.js';
-import { Friend, pack } from './friends.js';
+import { Friend, pack, STEP } from './friends.js';
 
 const $ = id => document.getElementById(id), body = document.body, el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; };
 const fmt = n => Math.round(n).toLocaleString('pt-BR');
@@ -40,6 +40,8 @@ function adapt(ms) {
 
 // ---------- estado ----------
 let playing = false, paused = false, scroll = 0, time = 0, vb = 8.6, flash = 0, shake = 0, tubeCam = 0, camInit = true, orbit = 0, tab = 'pico';
+let frames = 0, fpsNow = 0, fpsAt = performance.now(); // quadros desenhados de verdade no último segundo
+setInterval(() => { const n = performance.now(); fpsNow = Math.round(frames * 1000 / (n - fpsAt)); frames = 0; fpsAt = n; }, 1000);
 let heat = false, count = 0, place = 0; // bateria com a galera
 let score = 0, shown = 0, combo = [], comboT = 0, mark = 0, beat = false; const COMBO = 5;
 const camP = new THREE.Vector3(), lookP = new THREE.Vector3(), want = new THREE.Vector3(), wl = new THREE.Vector3(), tmp = new THREE.Vector3(), msg = $('msg');
@@ -56,7 +58,7 @@ function setSpot(s) {
 const friends = new Map(), feed = new Map(), room = new Room({
   change: () => galera(), go: fresh => enterHeat(fresh), end: rank => showEnd(rank), state: (id, d) => friends.get(id)?.push(d),
   trick: (id, name, pts) => { const f = friends.get(id); if (!f || !heat) return; feed.set(id, { x: `${name} +${fmt(pts)}`, t: performance.now() + 1600 }); if (f.surfer.group.visible) spray.burst(f.s.pos, 45, 2.6, { x: -5, y: 4.5, z: 0 }); },
-  joined: name => { if (!playing) status(`${name} entrou na sala.`); }, lost: code => comeBack(code),
+  fps: () => fpsNow, joined: name => { if (!playing) status(`${name} entrou na sala.`); }, lost: code => comeBack(code),
   closed: text => { if (heat) menu(); body.classList.remove('ended'); if (text) { showTab('galera'); status(text); } },
 }, l => cleanLook(l));
 
@@ -204,9 +206,14 @@ function enterHeat(fresh) {
   const p = room.player(room.me), had = fresh ? 0 : p?.score || 0; start(); heat = true; count = 9; place = 0; score = shown = had; body.classList.add('heat'); feed.clear();
   ride.u += (p?.slot || 0) * 1.4; ride.place(); rankHud();
 }
+// ping em ms; se o aparelho da pessoa estiver penando, mostra os quadros por segundo no lugar
+function signal(x, id, full) {
+  const s = room.net.get(id), ping = s?.[1] ?? -1, fps = s?.[2] || 0, slow = fps > 0 && fps < 35, p = id === 'h' ? 'host' : ping < 0 ? '' : ping + ' ms';
+  x.textContent = !s ? '' : full ? [p, fps && fps + ' fps'].filter(Boolean).join(', ') : slow ? fps + ' fps' : p; x.className = 'net' + (slow || ping > 150 ? ' bad' : ''); return x;
+}
 function rankHud() {
   if (!heat) return; const now = performance.now(), list = room.players.map(p => ({ ...p, score: p.id === room.me ? score : p.score })).sort((a, b) => b.score - a.score || a.slot - b.slot);
-  $('rank').replaceChildren(...list.map((p, i) => { const li = el('li', p.id === room.me ? 'me' : ''), f = feed.get(p.id); li.append(el('b', '', i + 1), el('span', '', f && f.t > now ? f.x : p.n), el('em', '', fmt(p.score))); return li; }));
+  $('rank').replaceChildren(...list.map((p, i) => { const li = el('li', p.id === room.me ? 'me' : ''), f = feed.get(p.id); li.append(el('b', '', i + 1), el('span', '', f && f.t > now ? f.x : p.n), signal(el('small'), p.id), el('em', '', fmt(p.score))); return li; }));
   const left = Math.min(room.dur, room.left); $('clock').textContent = room.free ? 'Livre' : clock(Math.ceil(left)); $('clock').classList.toggle('hot', !room.free && left <= 10);
   const mine = list.findIndex(p => p.id === room.me), n = Math.ceil(room.left - room.dur);
   if (n > 0) { if (n < count && n <= 3) { count = n; hype(String(n)); } return; }
@@ -235,7 +242,7 @@ function galera() {
   $('code').textContent = room.code; $('where').textContent = `${spot.name}, ${room.free ? 'tempo livre' : room.dur / 60 + ' minutos'}`;
   const n = room.players.length, boss = room.player('h')?.n || 'quem criou a sala';
   $('waitT').textContent = room.live ? 'A bateria tá rolando. Entra aí!' : room.host ? (n > 1 ? 'Quando a galera toda estiver aqui, solta a bateria.' : 'Manda o link e espera a galera aparecer aqui.') : `${boss} vai soltar a bateria. Começa pra todo mundo junto.`;
-  $('who').replaceChildren(...room.players.map(p => { const li = el('li'), dot = el('u'); dot.style.background = LOOKS.shorts[p.look.shorts]; li.append(dot, el('span', '', p.n)); if (p.id === room.me) li.append(el('i', '', 'você')); else if (p.id === 'h') li.append(el('i', '', 'criou a sala')); return li; }), ...(n < MAX ? [el('li', 'free', n === MAX - 1 ? '1 vaga' : `${MAX - n} vagas`)] : []));
+  $('who').replaceChildren(...room.players.map(p => { const li = el('li'), dot = el('u'); dot.style.background = LOOKS.shorts[p.look.shorts]; li.append(dot, el('span', '', p.n)); if (p.id === room.me) li.append(el('i', '', 'você')); else if (p.id === 'h') li.append(el('i', '', 'criou a sala')); const s = el('small'); s.dataset.id = p.id; li.append(signal(s, p.id, true)); return li; }), ...(n < MAX ? [el('li', 'free', n === MAX - 1 ? '1 vaga' : `${MAX - n} vagas`)] : []));
   $('times').hidden = !room.host; $('times').replaceChildren(...TIMES.map(t => { const x = el('button', 'seg', t ? t / 60 + ' min' : 'Livre'); x.setAttribute('aria-pressed', t === room.dur); x.disabled = room.live; x.onclick = () => room.set('dur', t); return x; }));
   body.classList.toggle('dono', room.host && room.live); $('local').hidden = !/^(localhost|127\.|\[::1)/.test(location.hostname);
 }
@@ -260,7 +267,8 @@ $('share').onclick = async () => {
   try { await navigator.clipboard.writeText(url); $('share').textContent = 'Link copiado'; setTimeout(() => $('share').textContent = 'Chamar a galera', 1800); } catch { status(url); }
 };
 $('leave').onclick = () => { if (location.search) history.replaceState(null, '', location.pathname); room.leave(); };
-let beat66 = 0; setInterval(() => { if (room.on && (room.live || ++beat66 % 15 === 0)) room.sendState(pack(ride, score, !playing || paused)); }, 66);
+let beats = 0; setInterval(() => { if (room.on && (room.live || ++beats % 20 === 0)) room.sendState(pack(ride, score, !playing || paused)); }, STEP);
+setInterval(() => { room.measure(); if (room.on && !playing) document.querySelectorAll('#who [data-id]').forEach(x => signal(x, x.dataset.id, true)); }, 1000);
 setInterval(rankHud, 200);
 
 $('presets').replaceChildren(...music.PRESETS.map(p => { const b = el('button', 'seg', p.name); b.onclick = () => music.play(p.url); return b; }));
@@ -275,7 +283,7 @@ setSpot(spot); spots(); editor(); addEventListener('resize', resize); resize();
 
 let last = performance.now();
 renderer.setAnimationLoop(now => {
-  const ms = Math.max(0, now - last); last = now; if (window.__hold) return;
+  const ms = Math.max(0, now - last); last = now; frames++; if (window.__hold) return;
   if (!paused) { const dt = Math.min(.034, ms / 1000), mine = playing && (!heat || (!warming() && !room.over)), inp = mine ? readInput(dt) : pilot(ride); if (mine && mirror()) inp.steer *= -1; tick(dt, inp); hud(); adapt(ms); }
   if (heat && friends.size) { cam.updateMatrixWorld(); for (const p of room.players) { const f = friends.get(p.id); if (f) { f.surfer.front = frontOf(p.look); f.update(Math.min(.05, ms / 1000), ride.pos, cam, mirror(), innerWidth, innerHeight); } } }
   renderer.render(scene, cam);

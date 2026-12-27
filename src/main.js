@@ -231,7 +231,7 @@ function editor() {
   const key = (k, label, items) => row(label, items, () => look[k], v => look[k] = v), sw = k => LOOKS[k].map((c, v) => ({ c, v }));
   const people = (label, ks) => row(label, ks.map(v => ({ t: CREW[v].name, v })), () => look.who, v => { keep(); Object.assign(look, looks[v] || preset(v)); editor(); $('editor').querySelector(`[data-v=${v}]`).focus(); });
   $('editor').replaceChildren(
-    people('Tropa', Object.keys(CREW).slice(0, 5)), people('Monta o teu', ['homem', 'mulher']), key('height', 'Altura', ['Baixo', 'Médio', 'Alto'].map((t, v) => ({ t: look.body === 'f' ? ['Baixa', 'Média', 'Alta'][v] : t }))),
+    people('Tropa', Object.keys(CREW).filter(k => k !== 'homem' && k !== 'mulher')), people('Monta o teu', ['homem', 'mulher']), key('height', 'Altura', ['Baixo', 'Médio', 'Alto'].map((t, v) => ({ t: look.body === 'f' ? ['Baixa', 'Média', 'Alta'][v] : t }))),
     key('stance', 'Base', [{ t: 'Regular', v: 'regular' }, { t: 'Goofy', v: 'goofy' }]), key('skin', 'Pele', sw('skin')), key('hairStyle', 'Cabelo', HAIR), key('hair', 'Cor do cabelo', sw('hair')),
     key('tat', 'Tatuagem', ['Sem', 'Tribal', 'Blackwork'].map((t, v) => ({ t, v }))), key('shorts', 'Bermuda', sw('shorts')), key('top', 'Lycra', sw('top').filter(x => x.c || look.body !== 'f')));
   $('boards').replaceChildren(...Object.entries(BOARDS).map(([k, b]) => {

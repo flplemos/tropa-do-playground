@@ -31,6 +31,8 @@ export const CREW = {
   felps: { name: 'Felps', look: { ...white, stance: 'goofy', height: 1, skin: 2, hair: 0, hairStyle: 'curto', shorts: 2, top: 0, tat: 2, shaper: 'aig' } },
   gromet: { name: 'Gromet', look: { ...white, stance: 'regular', height: 0, skin: 3, hair: 0, hairStyle: 'black', shorts: 7, top: 5, shaper: 'ik' } },
   lirinho: { name: 'Lirinho', look: { ...white, stance: 'goofy', height: 0, skin: 2, hair: 2, hairStyle: 'cacheado', shorts: 8, top: 0, boardA: 4, boardB: 0, shaper: 'ik' } },
+  guilermin: { name: 'Guilermin', look: { ...white, stance: 'regular', height: 1, skin: 2, hair: 0, hairStyle: 'longo', shorts: 3, top: 0, shaper: 'sharp' } },
+  neubas: { name: 'Neubas', look: { ...white, stance: 'regular', height: 1, skin: 0, hair: 2, hairStyle: 'longo', shorts: 1, top: 0, shaper: 'js' } },
   homem: { name: 'Homem', look: {} },
   mulher: { name: 'Mulher', look: { body: 'f', hairStyle: 'longo', hair: 1, skin: 1, top: 1, shorts: 1, boardA: 0, boardB: 3, board: 'short' } },
 };

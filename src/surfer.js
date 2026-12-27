@@ -75,7 +75,7 @@ const cone = (p, x, y, z) => { const ex = x - p.ax, ey = y - p.ay, ez = z - p.az
 
 function bodyGeometry(style, fem) {
   const prims = bodyPrims(style, fem), K = 75, field = (x, y, z) => { let s = 0; for (const p of prims) { const d = cone(p, x, y, z); if (d < .16) s += Math.exp(-K * d); } return s ? -Math.log(s) / K : .16; };
-  const h = .02, x0 = -.72, y0 = -.02, z0 = -.2, nx = 73, ny = 95, nz = 23, g = new Float32Array(nx * ny * nz), id = (i, j, k) => (k * ny + j) * nx + i;
+  const h = .02, x0 = -.72, y0 = -.06, z0 = -.2, nx = 73, ny = 97, nz = 23, g = new Float32Array(nx * ny * nz), id = (i, j, k) => (k * ny + j) * nx + i;
   for (let k = 0; k < nz; k++) for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) g[id(i, j, k)] = field(x0 + i * h, y0 + j * h, z0 + k * h);
   const cell = new Int32Array(g.length).fill(-1), pos = [], C = [[0, 0, 0], [1, 0, 0], [0, 1, 0], [1, 1, 0], [0, 0, 1], [1, 0, 1], [0, 1, 1], [1, 1, 1]], E = [[0, 1], [2, 3], [4, 5], [6, 7], [0, 2], [1, 3], [4, 6], [5, 7], [0, 4], [1, 5], [2, 6], [3, 7]];
   for (let k = 0; k < nz - 1; k++) for (let j = 0; j < ny - 1; j++) for (let i = 0; i < nx - 1; i++) {

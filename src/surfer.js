@@ -1,6 +1,7 @@
 // O personagem: um corpo contínuo (malha gerada de volumes que se fundem) com ossos,
 // movido por poses calculadas, e a prancha.
 import * as THREE from 'three';
+import { frame, newFrame } from './wave.js';
 import { BOARDS, MIRROR, logo } from './gear.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), UP = V(0, 1, 0), S = 1.1;
@@ -26,6 +27,7 @@ function basis(out, a, dir, front, sc = 1) {
   return out.makeBasis(x, y, z).scale(_s.set(sc, sc, sc)).setPosition(a);
 }
 
+const CORE = ['hipR', 'hipL', 'shR', 'shL'], DOLL = [...CORE, 'head', 'wriR', 'wriL', 'ankR', 'ankL']; // pontos do boneco solto na vaca
 const REST = Object.fromEntries(BONES.map(([n, a, b, f]) => { const d = V().subVectors(b, a).normalize(); return [n, { d, q: new THREE.Quaternion().setFromRotationMatrix(basis(new THREE.Matrix4(), V(), d, f)) }]; }));
 // posição das mãos: [solto, curva para os dedos, curva para o calcanhar, rasgada, tubo, aéreo]
 const ARM = {
@@ -203,7 +205,7 @@ export class Surfer {
     this.body = new THREE.SkinnedMesh(new THREE.BufferGeometry(), skinM); this.body.frustumCulled = false; this.body.bindMode = 'detached';
     this.skel = new THREE.Skeleton(this.bones, inv); this.body.bind(this.skel, new THREE.Matrix4()); g.add(this.body);
     this.crouch = .4; this.lean = 0; this.tube = 0; this.slide = 0; this.t = 0; this.q = new THREE.Quaternion(); this.qT = new THREE.Quaternion(); this.F = V(1); this.U = V(0, 1); this.R = V(0, 0, 1);
-    this.nose = 0; this.size = 1; this.bs = S; this.front = 1; this.mid = V(); this.chestQ = new THREE.Quaternion(); this.hand = [V(.3, -.1, .26), V(.24, -.14, .28)]; this.setLook(DEFAULT);
+    this.vel = V(); this.pp = null; this.sw = V(); this.swv = V(); this.lag = V(); this.jp = Object.fromEntries(DOLL.map(n => [n, V()])); this.rag = null; this.nose = this.st = this.hk = this.tw = this.twv = 0; this.size = 1; this.bs = S; this.front = 1; this.mid = V(); this.chestQ = new THREE.Quaternion(); this.hand = [V(.3, -.1, .26), V(.24, -.14, .28)]; this.setLook(DEFAULT);
   }
   setLook(l) {
     const u = this.un, set = (k, c) => u[k].value.set(c);
@@ -228,38 +230,50 @@ export class Surfer {
   }
   // s: a volta (Ride) · this.front = +1 de frente para a onda, -1 de costas
   update(dt, s) {
+    if (s.state === 'fall') return this.wipe(dt, s);
+    if (this.rag) { this.rag = null; this.pp = null; }
     this.t += dt; const k = 1 - Math.exp(-dt * 9), T = this.t, sg = this.front;
     this.crouch += (s.crouch - this.crouch) * k; this.lean += (s.turn - this.lean) * k; this.tube += ((s.inTube ? 1 : 0) - this.tube) * k; this.slide += (s.slide - this.slide) * k;
     const lean = this.lean, cr = this.crouch, tb = this.tube, sl = this.slide;
+    // o tronco segue a curva com um leve atraso e passa um tiquinho do ponto, como peso de verdade
+    const goalT = lean * (1 + sl * .5); this.twv += ((goalT - this.tw) * 62 - this.twv * 10) * Math.min(dt, .034); this.tw += this.twv * Math.min(dt, .034); if (s.snap) { this.tw = goalT; this.twv = 0; }
+    this.st += ((s.stand ? 1 : 0) - this.st) * (1 - Math.exp(-dt * 7)); this.hk += ((s.hit ? 1 : 0) - this.hk) * (1 - Math.exp(-dt * 11)); const tw = this.tw, st = this.st, bat = this.hk, wet = 1 - Math.min(1, s.air * 2);
     const f = _a.copy(s.fwd).normalize(), u = _b.copy(s.up).addScaledVector(f, -s.up.dot(f)).normalize(), r = _c.crossVectors(f, u);
     this.qT.setFromRotationMatrix(_m.makeBasis(f, u, r));
     this.qT.multiply(_q.setFromAxisAngle(_x.set(0, 1, 0), -sl * .95)) // rabeta escorrega na rasgada
-      .multiply(_q.setFromAxisAngle(_x.set(1, 0, 0), lean * .58)).multiply(_q.setFromAxisAngle(_x.set(0, 0, 1), .06 + s.pose * -.05));
+      .multiply(_q.setFromAxisAngle(_x.set(1, 0, 0), lean * .58 + wet * Math.sin(T * 5.7 + 1) * .016)).multiply(_q.setFromAxisAngle(_x.set(0, 0, 1), .06 + s.pose * -.05 + wet * Math.sin(T * 7.3) * .011));
     if (s.snap) this.q.copy(this.qT); else this.q.slerp(this.qT, 1 - Math.exp(-dt * 16));
     const o = this.board; o.quaternion.copy(this.q); o.position.copy(s.pos);
     const F = this.F.set(1, 0, 0).applyQuaternion(this.q), BU = _u.set(0, 1, 0).applyQuaternion(this.q), side = this.R.set(0, 0, 1).applyQuaternion(this.q);
     o.position.addScaledVector(BU, .05);
     const at = (x, y, z) => V().copy(o.position).addScaledVector(F, x * S).addScaledVector(BU, y * S).addScaledVector(side, z * S);
     const U = this.U.copy(BU).lerp(UP, .3).addScaledVector(side, lean * .30).normalize(), toe = V().copy(side).multiplyScalar(-sg); // toe = lado dos dedos do pé
+    // peso do corpo: cada tranco da prancha comprime o joelho e balança tronco e braços, que voltam como mola
+    const hh = Math.min(.034, Math.max(.004, dt)), w = this.sw, wv = this.swv;
+    if (s.snap || !this.pp) { this.pp = (this.pp || V()).copy(s.pos); this.vel.set(0, 0, 0); w.set(0, 0, 0); wv.set(0, 0, 0); this.lag.set(0, 0, 0); }
+    const v1 = V().subVectors(s.pos, this.pp).divideScalar(hh).clampLength(0, 18), ac = this.vel.clone().negate(); this.pp.copy(s.pos); this.vel.lerp(v1, 1 - Math.exp(-hh * 14)); ac.add(this.vel).divideScalar(hh).clampLength(0, 26);
+    for (const [c, d, g, K, C, m] of [['x', F, .3, 55, 8.5, .13], ['y', U, .5, 85, 10, .11], ['z', side, .3, 55, 8.5, .13]]) { wv[c] += (-g * ac.dot(d) - K * w[c] - C * wv[c]) * hh; w[c] = THREE.MathUtils.clamp(w[c] + wv[c] * hh, -m, m); }
+    this.lag.lerp(w, 1 - Math.exp(-hh * 8)); const lg = this.lag; // os braços chegam depois do tronco
     if (s.grabKind === 'Superman') U.lerp(BU, s.grab).normalize(); // na vertical, "para cima" é o deck da prancha
     const mixv = (...a) => { const v = V(); for (let i = 0; i < a.length; i += 2) v.addScaledVector(a[i], a[i + 1]); return v; };
     // pés: o de trás em cima das quilhas, o da frente logo depois do meio
-    const kind = s.grabKind, pig = sg < 0 ? tb : 0, // tubo de backside: agacha e segura a borda
-       met = kind === 'Método' ? s.grab : 0, sup = kind === 'Superman' ? s.grab : 0, fF = at(.27, .115, .02 * sg), fB = at(-.47, .125, .02 * sg), B = this.bs, hk = this.size, wide = this.bd.wid / .243, bob = Math.sin(T * 5.1) * .008 + Math.sin(T * 2.7) * .008;
+    const kind = s.grabKind, pig = sg < 0 ? tb * (1 - st) : 0, // tubo de backside: agacha e segura a borda
+       met = kind === 'Método' ? s.grab : 0, sup = kind === 'Superman' ? s.grab : 0, fF = at(.27, .115, .02 * sg), fB = at(-.47, .125, .02 * sg), B = this.bs, hk = this.size, wide = this.bd.wid / .243, bob = Math.sin(T * 5.1) * .008 + Math.sin(T * 2.7) * .01 + wet * Math.sin(T * 11 + Math.sin(T * 3.1) * 2) * .005, fr = 1 - sup;
     this.nose += ((s.nosing ? 1 : 0) - this.nose) * (1 - Math.exp(-dt * 4)); const ns = this.nose; // longboard: anda até o bico
     if (ns > .01) { const step = Math.sin(Math.PI * ns) * .08; fF.lerp(at(1.42, .235, .02 * sg), ns).addScaledVector(BU, step); fB.lerp(at(1.12, .175, .02 * sg), ns); }
-    const pel = V().copy(fF).lerp(fB, .5).addScaledVector(U, (.70 - cr * .33 - s.grab * (kind === 'Método' || kind === 'Double Grab' ? .2 : .1) - pig * .15 + bob) * B).addScaledVector(toe, (-.07 - cr * .09) * B).addScaledVector(F, -cr * .03);
+    const pel = V().copy(fF).lerp(fB, .5).addScaledVector(U, (.70 - cr * .33 - s.grab * (kind === 'Método' || kind === 'Double Grab' ? .2 : .1) - pig * .15 - sl * .07 + st * .05 + bob) * B).addScaledVector(side, (tw * .055 + bat * .03) * B).addScaledVector(toe, st * .09 * B).addScaledVector(toe, (-.07 - cr * .09) * B).addScaledVector(F, -cr * .03);
+    pel.addScaledVector(U, (w.y + s.pose * .05) * B * fr).addScaledVector(F, (w.x * .6 + Math.sin(T * .9) * .018) * B * fr).addScaledVector(side, w.z * .5 * B * fr);
     if (sup) { pel.lerp(at(-.52, .40, 0), sup); fF.lerp(at(-1.33, .47, .085 * sg), sup); fB.lerp(at(-1.29, .52, -.085 * sg), sup); } // Superman: corpo esticado atrás da prancha
     // tronco aberto para a frente da prancha, girando junto com a curva
-    const open = (sg > 0 ? .62 : .82) + tb * .12, cd = mixv(toe, Math.cos(open), F, Math.sin(open), side, lean * .34, F, sl * -.12);
-    const tor = mixv(U, 1, toe, .05 + cr * .34 + met * -.95 + ({ Indy: .45, 'Double Grab': .3 }[kind] || 0) * s.grab + pig * .6, F, .14 + cr * .14 + met * .4 + (kind === 'Double Grab' ? .5 * s.grab : 0), side, lean * .1).normalize();
+    const open = (sg > 0 ? .62 : .82) + tb * .12, cd = mixv(toe, Math.cos(open), F, Math.sin(open), side, tw * .62 + bat * Math.sign(tw || 1) * .45, F, sl * -.12);
+    const tor = mixv(U, 1, toe, .05 + cr * .34 + met * -.95 + ({ Indy: .45, 'Double Grab': .3 }[kind] || 0) * s.grab + pig * .6 - st * .2, F, -st * .12 + .14 + cr * .14 + met * .4 + (kind === 'Double Grab' ? .5 * s.grab : 0), side, tw * .2 + w.z * 1.7, F, w.x * 1.7 + Math.sin(T * 1.3) * .025, toe, -w.y * .9).normalize();
     if (sup) tor.lerp(mixv(F, 1, U, .12), sup).normalize();
     if (sup) cd.lerp(mixv(U, -1, F, .1), sup * .97); cd.addScaledVector(tor, -cd.dot(tor)).normalize(); const sx = V().crossVectors(cd, tor); // ombro direito
-    const hd0 = mixv(toe, .85, F, .45, side, lean * .4), hU = mixv(U, 1, toe, .1).normalize(); if (sup) { hU.lerp(F, sup * .97).normalize(); hd0.lerp(mixv(U, -1), sup * .97); hd0.addScaledVector(hU, -hd0.dot(hU)).normalize(); }
+    const hd0 = mixv(toe, .85, F, .45, side, lean * .4 + tw * .14), hU = mixv(U, 1, toe, .1).normalize(); if (sup) { hU.lerp(F, sup * .97).normalize(); hd0.lerp(mixv(U, -1), sup * .97); hd0.addScaledVector(hU, -hd0.dot(hU)).normalize(); }
     this.bone('hips', pel, hU, hd0);
     const sp = mixv(pel, 1, hU, .065 * B), ch = mixv(sp, 1, tor, .155 * B), nk = mixv(ch, 1, tor, .31 * B);
     this.bone('spine', sp, mixv(hU, .4, tor, .6), mixv(hd0, .5, cd, .5)); this.bone('chest', ch, tor, cd);
-    const look = mixv(F, 1, side, lean * .55, UP, -.1 - (s.air ? .25 : 0), cd, .25 * (1 - sup)).normalize(), hu = mixv(U, .6, UP, .4, tor, .15); this.bone('head', nk, hu, look);
+    const look = mixv(F, 1, side, tw * .75 + bat * tw * .4, UP, -.1 - (s.air ? .25 : 0) + THREE.MathUtils.clamp(this.vel.y * .05, -.3, .3), cd, .25 * (1 - sup)).normalize(), hu = mixv(U, .6, UP, .4, tor, .15); this.bone('head', nk, hu, look); this.jp.head.copy(nk).addScaledVector(hu, .2 * B);
     this.mid.copy(ch); this.chestQ.setFromRotationMatrix(_m.makeBasis(sx, tor, V().copy(cd).negate())); const tq = THREE.MathUtils.clamp(-lean * sg, -1, 1); // tq > 0: curva para o lado dos dedos
     const e = V(), hx = V().crossVectors(hd0, hU).normalize();
     for (const [n, m] of [['R', 1], ['L', -1]]) {
@@ -272,17 +286,96 @@ export class Surfer {
       this.bone('thigh' + n, hip, mixv(e, 1, hip, -1), pole); this.bone('shin' + n, e, mixv(foot, 1, e, -1), pole);
       this.bone('foot' + n, foot, fd, fu);
       // braços: alvo da mão no referencial do peito (para fora, para cima, para a frente), com transição suave
-      const sh = mixv(ch, 1, tor, .225 * B, sx, m * .168 * B), P = ARM[isF ? 'front' : 'back'], h = this.hand[isF ? 0 : 1], sway = Math.sin(T * 2.6 + m * 1.4) * .012;
+      const sh = mixv(ch, 1, tor, .225 * B, sx, m * .168 * B), P = ARM[isF ? 'front' : 'back'], h = this.hand[isF ? 0 : 1], sway = Math.sin(T * 2.6 + m * 1.4) * .02 + Math.sin(T * 1.1 + m) * .014 + s.pose * .08 + Math.min(.12, Math.abs(lg.z) + Math.abs(lg.x)) * .9;
       const wt = [1, Math.max(0, tq), Math.max(0, -tq), Math.min(1, sl * 1.6), tb, s.air]; let hx0 = 0, hy0 = 0, hz0 = 0;
       wt.forEach((w, i) => { const p = P[i]; hx0 += (p[0] - hx0) * w; hy0 += (p[1] - hy0) * w; hz0 += (p[2] - hz0) * w; });
+      const out = m * tw > 0 ? -1 : 1, mv = Math.min(1, Math.abs(tw)) * Math.min(1, .35 + sl); // na curva, a mão de dentro desce para a água e a de fora sobe
+      hy0 += out * mv * .13 + bat * .16; hx0 += mv * .03 + bat * .04; hz0 += out * mv * .05; if (st > .01) { hx0 += ((isF ? .33 : .35) - hx0) * st; hy0 += ((isF ? -.12 : -.2) - hy0) * st; hz0 += ((isF ? .2 : .06) - hz0) * st; }
       h.lerp(_x.set(hx0, hy0 + sway, hz0), s.snap ? 1 : 1 - Math.exp(-dt * 6.5));
-      const hand = mixv(sh, 1, sx, m * h.x * B, tor, h.y * B, cd, h.z * B);
+      const hand = mixv(sh, 1, sx, m * h.x * B, tor, h.y * B, cd, h.z * B, U, -lg.y * 1.1 * B * fr, F, lg.x * 1.2 * B * fr, side, lg.z * 1.2 * B * fr);
       // mão na borda: nos grabs do aéreo e, sozinha, no tubo de costas para a onda (mão de trás na borda de fora)
       const both = kind === 'Double Grab' || sup > 0, hold = Math.max(s.grab * (both || isF === (kind === 'Método') ? 1 : 0), !isF ? pig : 0);
       if (hold > .01) hand.lerp(sup ? at(.16, .09, (isF ? .22 : -.22) * sg * wide) : isF ? at(.02, .09, .235 * sg * wide) : at(-.06, .09, -.235 * sg * wide), hold);
       this.joint(sh, hand, LEN.up * hk, LEN.fore * hk, mixv(sx, m * .55, tor, -.75, cd, -.4), e);
+      this.jp['hip' + n].copy(hip); this.jp['ank' + n].copy(foot); this.jp['sh' + n].copy(sh); this.jp['wri' + n].copy(hand);
       // cada osso só balança a partir do osso anterior, sem rodar em torno de si: é o que evita a torção
       const q = this.chestQ.clone(); this.swingBone('up' + n, sh, mixv(e, 1, sh, -1), q); this.swingBone('fore' + n, e, mixv(hand, 1, e, -1), q); this.swingBone('hand' + n, hand, mixv(hand, 1, e, -1), q);
+    }
+  }
+
+  // ---------- vaca: o corpo vira um boneco solto (pontos ligados por distâncias) e a prancha voa por conta própria ----------
+  startWipe(s) {
+    const B = this.bs, J = this.jp, F = this.F, why = s.why || 'lip', v = this.vel.clone().clampLength(0, 7), w = V(), R = Math.random;
+    if (why === 'lip') { v.multiplyScalar(.4).add(V(0, -1.6, 3.4)); w.set(5.5, 0, 0); } // o lip joga para a frente e para baixo
+    else if (why === 'spin') { v.multiplyScalar(.6).add(V(.8, 1.6, 1)); w.crossVectors(UP, F).multiplyScalar(5.5); } // a borda enterra e ele passa por cima do bico
+    else { v.multiplyScalar(.3).add(V(-2, 1.8, 2)); w.set(4.5, 0, 2.5); }
+    w.y += (R() - .5) * 4; const c = V(); for (const n of CORE) c.addScaledVector(J[n], .25);
+    const P = {}; for (const n of DOLL) P[n] = { p: J[n].clone(), o: V(), v: v.clone().add(V().crossVectors(w, V().subVectors(J[n], c))) };
+    const L = [], link = (a, b, d, soft) => L.push([P[a], P[b], d * B, soft]), side = Math.hypot(.485, .08), dia = Math.hypot(.485, .256), leg = (LEN.thigh + LEN.shin) / S, arm = (LEN.up + LEN.fore) / S;
+    link('hipR', 'hipL', .176); link('shR', 'shL', .336); link('hipR', 'shR', side); link('hipL', 'shL', side); link('hipR', 'shL', dia); link('hipL', 'shR', dia); link('head', 'shR', .33); link('head', 'shL', .33);
+    for (const n of ['R', 'L']) { link('hip' + n, 'ank' + n, leg * .97, .42); link('sh' + n, 'wri' + n, arm * .97, .35); } // com folga: dobra, mas não estica além da conta
+    link('ankR', 'ankL', 9, .16 / 9);
+    const o = this.board, bv = this.vel.clone().clampLength(0, 6).multiplyScalar(.5).add(why === 'spin' ? V(.5, 2.6, -.4) : V((R() - .5) * 2, 4.2, 1.2));
+    return { t: 0, P, L, w, seed: R() * 9, f: newFrame(), q: null, bf: newFrame(), bq: null, bp: o.position.clone(), bv, bw: V((R() - .5) * 7, (R() - .5) * 5, (R() < .5 ? -1 : 1) * (3 + R() * 3)), bQ: this.q.clone() };
+  }
+  // plano da água mais perto do ponto p
+  water(p, f, q) {
+    if (q === null) { let best = 1e9; for (let i = 9; i < 16; i += .5) { frame(p.x, i, f); const d = f.pos.distanceToSquared(p); if (d < best) { best = d; q = i; } } }
+    for (let i = 0; i < 2; i++) { frame(p.x, q, f); q = THREE.MathUtils.clamp(q + THREE.MathUtils.clamp(_x.subVectors(p, f.pos).dot(f.down) / f.len, -.5, .5), 8.6, 16.5); }
+    frame(p.x, q, f); return q;
+  }
+  wipe(dt, s) {
+    dt = Math.min(.034, dt); const g = this.rag ??= this.startWipe(s), P = g.P, B = this.bs, hk = this.size, c = V(), pull = V(), flow = V(), a = V(), h = dt / 2; g.t += dt; this.t += dt;
+    const roll = Math.exp(-g.t * 1.2) * 5.5, T = g.t * 7 + g.seed, loose = Math.max(0, 1 - g.t / 2.2);
+    for (const n of CORE) c.addScaledVector(P[n].p, .25); g.q = this.water(c, g.f, g.q); const N = g.f.normal, W = g.f.pos;
+    pull.subVectors(s.pos, c).multiplyScalar(3.4).clampLength(0, 11); pull.y *= .25;
+    if (!g.in && a.subVectors(c, W).dot(N) < .12 && g.t > .15) { g.in = true; this.splash = 1; } // bateu na água
+    for (let it = 0; it < 2; it++) {
+      const x = this.frameOf(P);
+      for (const n of DOLL) {
+        const k = P[n], d = -a.subVectors(k.p, W).dot(N), wet = THREE.MathUtils.clamp(d / .16 + .2, 0, 1); k.o.copy(k.p);
+        k.v.y += (-9.8 + THREE.MathUtils.clamp((d + .1) / .3, 0, 1) * 23) * h; k.v.addScaledVector(pull, h * .9);
+        if (wet > 0) { // dentro da água: a espuma arrasta e roda o corpo
+          flow.copy(pull).add(a.subVectors(k.p, c).cross(_x.set(-roll, Math.sin(T * .5) * roll * .3, -roll * .35))); flow.x += Math.sin(T + k.p.y * 5) * .7 * loose; flow.y += Math.sin(T * 1.3 + k.p.x * 4) * .9 * loose;
+          k.v.lerp(flow, 1 - Math.exp(-h * 5 * wet));
+        }
+      }
+      for (const [n, m] of [['R', 1], ['L', -1]]) { // braços procurando apoio e pernas batendo, com pouca força
+        const f1 = Math.sin(T + m * 1.6), f2 = Math.sin(T * .8 + m * 1.2);
+        a.copy(P['sh' + n].p).addScaledVector(x.sx, m * .34 * B).addScaledVector(x.tor, (.14 + .26 * f1) * B).addScaledVector(x.cd, (.18 + .14 * f2) * B).sub(P['wri' + n].p); P['wri' + n].v.addScaledVector(a, h * 34);
+        a.copy(P['hip' + n].p).addScaledVector(x.tor, (-.62 + .1 * f1) * B).addScaledVector(x.cd, (.2 + .22 * f2) * B).addScaledVector(x.sx, m * .1 * B).sub(P['ank' + n].p); P['ank' + n].v.addScaledVector(a, h * 26);
+      }
+      a.copy(P.shR.p).add(P.shL.p).multiplyScalar(.5).addScaledVector(x.tor, .28 * B).sub(P.head.p); P.head.v.addScaledVector(a, h * 90);
+      for (const n of DOLL) P[n].p.addScaledVector(P[n].v, h);
+      for (let i = 0; i < 6; i++) for (const [p, q, len, min] of g.L) {
+        a.subVectors(q.p, p.p); const l = a.length() || 1e-4, want = min ? THREE.MathUtils.clamp(l, len * min, len) : len; if (want === l) continue;
+        a.multiplyScalar((l - want) / l * .5); p.p.add(a); q.p.sub(a);
+      }
+      for (const n of DOLL) P[n].v.subVectors(P[n].p, P[n].o).divideScalar(h).clampLength(0, 13);
+    }
+    this.poseDoll(P, hk, B);
+    // prancha solta: roda no ar, cai, boia deitada e a cordinha não deixa ir longe
+    const bp = g.bp, bv = g.bv; g.bq = this.water(bp, g.bf, g.bq); const dep = -a.subVectors(bp, g.bf.pos).dot(g.bf.normal), bw = THREE.MathUtils.clamp(dep / .12 + .4, 0, 1), u = _u.set(0, 1, 0).applyQuaternion(g.bQ);
+    bv.y -= 9.8 * dt; if (bw > 0) { bv.y += bw * 15 * dt; flow.copy(pull); bv.lerp(flow, 1 - Math.exp(-dt * 3 * bw)); a.crossVectors(u, g.bf.normal).multiplyScalar(u.dot(g.bf.normal) < 0 ? -1 : 1); g.bw.addScaledVector(a, dt * 40 * bw).multiplyScalar(Math.exp(-dt * 3.5 * bw)); }
+    const ank = P[this.front > 0 ? 'ankL' : 'ankR'].p; a.subVectors(bp, ank); const far = a.length(), max = 2.3; if (far > max) { bp.addScaledVector(a, (max / far - 1) * Math.min(1, dt * 9)); bv.addScaledVector(a, -(far - max) / far * 14 * dt); }
+    bp.addScaledVector(bv, dt); const sp = g.bw.length(); if (sp > .01) g.bQ.premultiply(_q.setFromAxisAngle(_x.copy(g.bw).divideScalar(sp), sp * dt)).normalize();
+    this.board.position.copy(bp); this.board.quaternion.copy(g.bQ);
+  }
+  frameOf(P) { // eixos do tronco: direita, para cima e para a frente do peito
+    const tor = V().addVectors(P.shR.p, P.shL.p).sub(P.hipR.p).sub(P.hipL.p).normalize(), sx = V().subVectors(P.shR.p, P.shL.p); sx.addScaledVector(tor, -sx.dot(tor)).normalize();
+    return { tor, sx, cd: V().crossVectors(tor, sx) };
+  }
+  poseDoll(P, hk, B) {
+    const { tor, sx, cd } = this.frameOf(P), hm = V().addVectors(P.hipR.p, P.hipL.p).multiplyScalar(.5), hx = V().subVectors(P.hipR.p, P.hipL.p); hx.addScaledVector(tor, -hx.dot(tor)).normalize();
+    const hd = V().crossVectors(tor, hx), pt = (a, d, k) => a.clone().addScaledVector(d, k * B), pel = pt(hm, tor, .04), sp = pt(pel, tor, .065), ch = pt(sp, tor, .155), nk = pt(ch, tor, .31), e = V(), pole = V();
+    this.bone('hips', pel, tor, hd); this.bone('spine', sp, tor, V().addVectors(hd, cd)); this.bone('chest', ch, tor, cd); const hu = V().subVectors(P.head.p, nk).normalize(); this.bone('head', nk, hu.lerp(tor, .35), cd);
+    this.mid.copy(ch); this.chestQ.setFromRotationMatrix(_m.makeBasis(sx, tor, V().copy(cd).negate()));
+    for (const [n, m] of [['R', 1], ['L', -1]]) {
+      const hip = P['hip' + n].p, foot = P['ank' + n].p.clone(), sh = P['sh' + n].p, hand = P['wri' + n].p.clone();
+      pole.copy(hd).addScaledVector(hx, m * .25); this.joint(hip, foot, LEN.thigh * hk, LEN.shin * hk, pole, e); const shin = V().subVectors(foot, e), thigh = V().subVectors(e, hip);
+      this.bone('thigh' + n, hip, thigh, pole); this.bone('shin' + n, e, shin, pole); shin.normalize(); this.bone('foot' + n, foot, V().copy(hd).addScaledVector(shin, .8 - hd.dot(shin)), V().copy(shin).negate().addScaledVector(hd, .4));
+      pole.copy(cd).multiplyScalar(-.6).addScaledVector(sx, m * .5).addScaledVector(tor, -.5); this.joint(sh, hand, LEN.up * hk, LEN.fore * hk, pole, e);
+      const q = this.chestQ.clone(); this.swingBone('up' + n, sh, V().subVectors(e, sh), q); const fo = V().subVectors(hand, e); this.swingBone('fore' + n, e, fo, q); this.swingBone('hand' + n, hand, fo, q);
     }
   }
 }

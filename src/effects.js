@@ -52,9 +52,9 @@ export class Spray {
         drop ? .05 + .08 * m : .1 + m * m * (.24 + .34 * force), .4 + m * (.4 + .3 * force), drop ? 1 : .8, drop ? .3 : 1.9, 9);
     }
   }
-  // Explosão no lip: quanto mais forte, mais gotas, mais alto e mais aberto
-  blast(p, power, dir, q) {
-    const n = Math.round((50 + 340 * power * power) * (.4 + .6 * q)), up = 3.4 + 7.5 * power;
+  // Explosão no lip: manobra sem pressão só respinga; com pressão, joga muita água, mais alto e mais aberto
+  blast(p, force, dir, q) {
+    const x = Math.min(1, Math.max(0, (force - .3) / .6)), power = x * x * (3 - 2 * x) * Math.max(1, force), n = Math.round((16 + 520 * power) * (.4 + .6 * q)), up = 2.6 + 8.8 * power;
     for (let i = 0; i < n; i++) { const a = Math.random(), m = Math.sqrt(Math.random()), big = Math.random() < .25; this.emit(p.x + R(-.6, .6), p.y + R(-.1, .3), p.z + R(-.4, .4), dir.x + R(-1, 1) * (1.6 + 3 * power), up * (.25 + .85 * m), dir.z + R(-1, 1) * (1.2 + 2.4 * power), big ? R(.5, .8 + power) : R(.1, .4), R(.5, .8 + .8 * power), big ? .5 : .85, big ? 2 : 1.2, 9); }
   }
   update(dt) {

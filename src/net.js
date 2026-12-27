@@ -55,11 +55,11 @@ export class Room {
       this.peer.on('connection', c => this.accept(c));
     });
   }
-  // wait: chamado enquanto a sala não responde (ex.: quem criou trocou de app no celular); sem ele, desiste na primeira
+  // wait: chamado enquanto a sala não responde (ex.: quem criou trocou de app no celular); sem ele, desiste na primeira. Insiste uns 4 minutos, que é o tempo de quem criou mandar o link e voltar pro jogo
   async join(code, name, look, wait) {
     for (let i = 0; ; i++) {
       try { return await this.open(turn => this.dial(turn, code, name, look)); }
-      catch (e) { if (!wait || i >= (e.key === 'timeout' ? 1 : 14) || !['peer-unavailable', 'timeout', 'network', 'disconnected', 'server-error', 'socket-error', 'socket-closed', 'closed'].includes(e.key)) throw e; }
+      catch (e) { if (!wait || i >= (e.key === 'timeout' ? 8 : 80) || !['peer-unavailable', 'timeout', 'network', 'disconnected', 'server-error', 'socket-error', 'socket-closed', 'closed'].includes(e.key)) throw e; }
       const turn = this.turn = {}; wait(); await sleep(2500); if (this.turn !== turn) throw fail('cancel');
     }
   }

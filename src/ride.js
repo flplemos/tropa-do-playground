@@ -7,14 +7,14 @@ import { BOARDS } from './gear.js';
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x)), wrap = a => Math.atan2(Math.sin(a), Math.cos(a)), V = () => new THREE.Vector3();
 
 export class Ride {
-  constructor() { this.f = newFrame(); this.pos = V(); this.fwd = V(); this.up = V(); this.a = V(); this.b = V(); this.hollow = true; this.bd = BOARDS.short; this.reset(); }
+  constructor() { this.f = newFrame(); this.pos = V(); this.fwd = V(); this.up = V(); this.a = V(); this.b = V(); this.lift = V(); this.tilt = 0; this.hollow = true; this.bd = BOARDS.short; this.reset(); }
   reset() {
     Object.assign(this, {
       u: 13, q: 11.2, th: .3, v: 11, turn: 0, state: 'surf', t: 0, tube: 0, inTube: false, crouch: .4, air: 0, snap: true, time: 0, events: [],
       rhythm: 0, rise: 0, ext: .45, last: .45, pose: 0,           // embalo de lip e base
       arc: null, bt: 0, btT: 0, cb: null, slide: 0,            // leitura das manobras
-      nosing: false, noseT: 0, grab: 0, grabKind: '', tap: 0, dry: 0, sinceP: 9, sinceB: 9, heldB: false, twiceB: false, held: false, twice: false, press: false, absorb: 0, drop: null, hang: 0, lipT: 0,                  // perigo do lip
-    }); this.place();
+      stand: false, duck: false, deep: 0, tubeRate: 0, tubePts: 0, tubeDeep: 0, tubeUp: 0, hit: false, lock: false, nosing: false, noseT: 0, grab: 0, grabKind: '', tap: 0, dry: 0, sinceP: 9, sinceB: 9, heldB: false, twiceB: false, held: false, twice: false, press: false, absorb: 0, drop: null, hang: 0, lipT: 0,                  // perigo do lip
+    }); this.tilt = 0; this.lift.set(0, 0, 0); this.place();
   }
   place() { frame(this.u, this.q, this.f); this.pos.copy(this.f.pos); this.setDir(this.th, this.f.normal); }
   setDir(th, up) {
@@ -22,18 +22,39 @@ export class Ride {
     this.fwd.copy(t).multiplyScalar(Math.cos(th)).addScaledVector(d, Math.sin(th)).normalize();
   }
   step(dt, inp, vb) {
-    this.events.length = 0; this.time += dt;
+    this.events.length = 0; this.time += dt; this.pos.sub(this.lift); this.lift.set(0, 0, 0);
     this.press = !!inp.grab && !this.held; this.held = !!inp.grab; this.tap = Math.max(0, this.tap - dt); this.sinceP += dt; this.dry = this.state === 'surf' ? this.dry + dt : 0; // toque novo no botão de grab
     if (this.press) { this.twice = this.sinceP < .38; this.sinceP = 0; if (this.dry > .3) this.tap = .22; } // o toque só vale na hora: apertar longe do lip ou logo no pouso não guarda um 360 para depois
     else if (!this.held) this.twice = false;
     // o mesmo no outro botão, mas os dois toques têm que ser no ar: na onda ele só atrasa
     this.sinceB += dt; if (inp.brake && !this.heldB) { const fly = this.state === 'air'; this.twiceB = fly && this.sinceB < .38; this.sinceB = fly ? 0 : 9; } else if (!inp.brake) this.twiceB = false; this.heldB = !!inp.brake;
+    if (this.state !== 'surf' || !this.inTube) this.stand = this.duck = false;
     if (this.state !== 'surf') { this.nosing = false; this.noseT = 0; }
     if (this.state === 'surf') this.surf(dt, inp, vb);
     else if (this.state === 'air') this.fly(dt, inp, vb);
     else if (this.state === 'float') this.float(dt, vb);
     else if (this.state === 'spin') this.spin360(dt);
+    else if (this.state === 'bat') this.batida(dt);
+    else if (this.state === 'house') this.house(dt);
     else { this.t += dt; this.u -= vb * .75 * dt; frame(this.u, 14.4, this.f); this.pos.lerp(this.f.pos, 1 - Math.exp(-dt * 4)); }
+    this.lay(dt);
+  }
+
+  // A prancha é reta e a parede é curva: levanta o bico (apoiando na rabeta) o tanto certo para ele não furar a água
+  lay(dt) {
+    let want = 0; const L = this.bd.len * 1.12, Ln = L * .5 + (this.bd.len - 1.9) * .336;
+    if (this.state !== 'air' && this.state !== 'fall') for (const k of [.35, .6, .82, 1]) {
+      const x = Ln * k, d = this.sink(x); if (d > -.02) want = Math.max(want, Math.atan2(d + .02, x + PIV));
+    }
+    want = Math.min(want, this.state === 'float' ? .16 : .95); this.tilt += (want - this.tilt) * (1 - Math.exp(-dt * (want > this.tilt ? 40 : 12))); if (this.tilt < .002) return;
+    _u.crossVectors(this.fwd, this.up).normalize(); this.lift.copy(this.fwd).multiplyScalar(-PIV); _n.copy(this.lift).applyAxisAngle(_u, this.tilt); this.lift.sub(_n); // gira em volta do pé de trás
+    this.fwd.applyAxisAngle(_u, this.tilt); this.up.applyAxisAngle(_u, this.tilt); this.pos.add(this.lift);
+  }
+  // quanto o ponto da prancha a x metros do meio está dentro da água (negativo = fora)
+  sink(x) {
+    _p.copy(this.pos).addScaledVector(this.fwd, x); let q = clamp(this.q + x * Math.sin(this.th) / Math.max(.4, this.f.len), 6.5, 16);
+    for (let i = 0; i < 4; i++) { frame(_p.x, q, _g); _t.subVectors(_p, _g.pos); q = clamp(q + clamp(_t.dot(_g.down) / _g.len, -.5, .5), 6.5, 16); }
+    frame(_p.x, q, _g); return -_t.subVectors(_p, _g.pos).dot(_g.normal);
   }
 
   // Velocidade como no surfe: subir ao lip e descer à base. Cada troca de direção rende
@@ -60,7 +81,7 @@ export class Ride {
     const s = Math.sin(this.th), c = Math.cos(this.th);
     this.swing(dt);
     let acc = 9.8 * slope * ((this.inTube ? .36 : .27) + s * .85) * (1 - .55 * ss(14, 28, this.u)) - .021 * bd.drag * this.v * this.v - Math.abs(this.turn) * .7;
-    if (inp.brake) acc -= 7.5; if (this.nosing) acc -= Math.max(0, this.v - 8.5) * .9; // no bico a prancha assenta e segue junto da onda
+    if (inp.brake) acc -= 7.5; if (this.stand) acc -= 2.2 + 3.2 * this.deep; /* em pé o corpo segura vento e água: vai ficando para trás, tem que agachar para voltar */ if (this.nosing) acc -= Math.max(0, this.v - 8.5) * .9; // no bico a prancha assenta e segue junto da onda
     this.v = clamp(this.v + acc * dt, 3.2, 22);
     const down = this.v * s - (.7 + 2.6 * slope);
     const du = this.v * c - vb, ease = c < 0 ? .55 : du < 0 && !inp.brake && this.u > 1 ? 1 - .38 * Math.abs(s) : 1; // manobrar na vertical custa menos terreno
@@ -76,6 +97,10 @@ export class Ride {
     // toque no botão perto do lip = batida rodando; segurando com velocidade de aéreo, sai voando já no grab
     const flies = this.u > 6.5 && -down * Math.max(.55, slope) > (this.bt ? 5.8 : 8.6) * bd.lift && s < -.3 && this.turn < .3 && !this.nosing;
     if (this.tap && !this.inTube && this.u > 2.5 && this.v > 5 && c > -.6 && (this.q - top) * f.len < 1.7 && this.pos.y > H * .5 && (!this.held || (this.q <= top + .05 && !flies))) return this.goSpin();
+    // batida: só onde a crista forma lip (no canto da onda, onde ela é só um morro, vira rasgada). Chega quase reto e virando; a prancha passa do lip e inverte o eixo
+    if (!flies && !this.inTube && this.turn > .15 && s < -.72 && this.th > -2.1 && this.u > (this.hollow ? 3.4 : 1.2) && (top > 8.6 || this.u < 10) && this.v > 5 && (this.q - top) * f.len < .4) return this.goBat();
+    // roundhouse: depois do cutback, voltando para a espuma: virou para o outro lado (ou chegou nela), bate
+    if (this.cb && !this.inTube && c < -.15 && this.cb.t > .15 && (this.u < 4.6 || (this.turn < -.3 && this.u < 9.5))) return this.goHouse();
     if (this.q <= top) {
       this.q = top; const vUp = -down * Math.max(.55, slope);
       if (vUp > 4.2 && s < -.3) {
@@ -88,9 +113,16 @@ export class Ride {
 
     point(this.u, 8, this.a);
     const covered = this.hollow && this.u < 4.4 && this.a.z > this.pos.z + .5 && this.a.y < H * .82;
-    if (covered) this.tube += dt; else if (this.tube) { if (this.tube > .6) this.award('Tubo', 180 + this.tube * 110); this.tube = 0; }
+    this.stand = covered && this.held && !inp.brake; this.duck = covered && !!inp.brake;
+    if (covered) { // quanto mais fundo e mais exposto o corpo, mais difícil e mais pontos
+      this.deep = clamp((4.2 - this.u) / 5.2, 0, 1); this.tubeRate = 120 * (1 + 2.4 * this.deep) * (this.stand ? 1.7 : this.duck ? 1 : 1.2) / (1 + Math.max(0, this.tube - 5) * .35);
+      this.tube += dt; this.tubePts += this.tubeRate * dt; if (this.deep > .5) this.tubeDeep += dt; if (this.stand) this.tubeUp += dt;
+    } else if (this.tube) {
+      if (this.tube > .6) this.award('Tubo' + (this.tubeDeep > .8 ? ' Deep' : '') + (this.tubeUp > this.tube * .5 && this.tubeUp > .6 ? ' em Pé' : ''), 180 + this.tubePts * .45);
+      this.tube = this.tubePts = this.tubeDeep = this.tubeUp = this.tubeRate = this.deep = 0;
+    }
     this.inTube = covered;
-    this.crouch = clamp((covered ? .92 : (this.q > 12.9 && this.turn < -.2 ? .5 : .3) + Math.abs(this.turn) * .34 + (inp.brake ? .25 : 0)) + this.pose * -.22 + this.absorb, 0, 1);
+    this.crouch = clamp((covered ? (this.stand ? .22 : this.duck ? 1 : .8) : (this.q > 12.9 && this.turn < -.2 ? .5 : .3) + Math.abs(this.turn) * .34 + (inp.brake ? .25 : 0)) + this.pose * -.22 + this.absorb, 0, 1);
     this.absorb = Math.max(0, this.absorb - dt * 1.7); // levanta aos poucos depois da pancada
     this.air = 0;
     if (slam || this.lipHits(dt)) return this.fall('lip');
@@ -120,14 +152,14 @@ export class Ride {
     }
     this.lipT = hit ? this.lipT + dt : 0;
     const batida = this.arc && this.arc.s > 0 && this.arc.sweep > .3 && this.u > 2.5; // girando no lip pode encostar rapidinho
-    return this.lipT > (batida ? .38 : .07);
+    return this.lipT > (batida ? .38 : this.stand ? .3 : .07); // em pé dá um instante para agachar
   }
 
   // ---------- manobras: cada curva contínua vira um "arco" e é classificada quando termina ----------
   track(dt, prevTh, top, end) {
     const d = wrap(this.th - prevTh), rate = d / dt, s = Math.sign(d);
     this.btT -= dt; if (this.btT <= 0) this.bt = 0;
-    if (this.cb && (this.cb.t += dt) > 4) this.cb = null;
+    if (this.cb && (this.cb.t += dt) > 5) this.cb = null;
     let a = this.arc;
     if (a && (end || s !== a.s || Math.abs(rate) < (Math.abs(a.sweep) > 1 ? .9 : .25))) { this.finish(a); a = this.arc = null; }
     if (!a && Math.abs(rate) > .5 && !end) a = this.arc = { s, th0: prevTh, sweep: 0, t: 0, top: 99, low: 0, steep: 0, u: this.u, y: 0, done: false };
@@ -136,14 +168,13 @@ export class Ride {
       a.sweep += d; a.t += dt; a.top = Math.min(a.top, (this.q - top) * this.f.len); a.low = Math.max(a.low, this.q); a.y = Math.max(a.y, this.pos.y / H); a.steep = Math.min(a.steep, this.th);
       const c = Math.cos(this.th);
       if (!a.done && a.s < 0) {
-        if (this.cb && a.sweep < -1.3 && c > .35 && a.u < 14) { a.done = true; this.cb = null; this.award('Cutback roundhouse', 620); }
-        else if (a.low > 13.1 && a.sweep < -.75 && this.th < -.1 && c > 0) {
+        if (a.low > 13.1 && a.sweep < -.75 && this.th < -.1 && c > 0) {
           a.done = true; this.bt = clamp(.35 + (a.low - 13.1) / 1.6 * .65, 0, 1) * clamp(this.v / 13, .5, 1.1); this.btT = 2.6;
           this.v += 1.4 * this.bt; this.events.push('bottom'); // cavada funda projeta para a próxima manobra
         }
       }
       if (!a.done && a.s > 0) {
-        const shoulder = a.u > 12.5; // longe da espuma a curva pode virar cutback, então espera um pouco para dar o nome
+        const shoulder = a.u > 11.5; // longe da espuma a curva pode virar cutback, então espera um pouco para dar o nome
         if (shoulder && a.sweep > 1.7 && c < -.3 && a.y > .35) { a.done = true; this.cb = { t: 0 }; this.award('Cutback', 340); }
         else if (this.th > (shoulder ? 1.75 : .5) && c > -.3) this.finish(a);
       }
@@ -152,18 +183,17 @@ export class Ride {
     this.slide += (slide - this.slide) * (1 - Math.exp(-dt * 9));
   }
   // Curva de cima, sempre subindo e voltando a descer:
-  //   Batida  = subiu quase reto e virou no lip
+  //   Batida  = subiu quase reto e virou no lip (tem movimento próprio: goBat)
   //   Rasgada = curva longa de borda na parte alta da parede
   //   Snap    = virada curta e seca perto do topo
   finish(a) {
     if (a.done || a.s < 0 || a.steep > -.25 || a.y < .45 || a.sweep < .9 || this.th < .1) return; a.done = true;
-    if (a.top < .75 && a.steep < -.85 && a.u < 15) this.award('Batida', 320);
-    else if (a.sweep > 1.45) this.award('Rasgada', 270 + 60 * Math.min(1.5, a.sweep - 1.4));
+    if (a.sweep > 1.45) this.award('Rasgada', 270 + 60 * Math.min(1.5, a.sweep - 1.4));
     else if (a.y > .62) this.award('Snap', 230);
   }
   award(name, base) {
     const pts = Math.round(base * (.65 + .8 * this.bt) * clamp(this.v / 11, .6, 1.6) * this.bd.pts / 10) * 10;
-    this.trick = { name, pts, power: clamp(.12 + this.bt * .6 + (this.v - 7) / 18, .1, 1), strong: this.bt > .7 }; this.bt = 0; this.events.push('trick');
+    this.trick = { name, pts, power: this.force(), strong: this.bt > .7 }; this.bt = 0; this.events.push('trick');
   }
 
   goFloat() {
@@ -195,6 +225,37 @@ export class Ride {
       this.events.push('land', 'splat'); this.award('Floater', 240 + this.T * 160);
     }
   }
+  // Batida: sobe reto, o bico e metade da prancha passam do lip, e o eixo inverte: volta de bico para baixo
+  goBat() {
+    const h = .75 + .45 * clamp((this.v - 6) / 9, 0, 1) + .25 * this.bt;
+    Object.assign(this, { state: 'bat', t: 0, T: .74, h, hitK: false, s0: this.pos.clone(), n0: this.f.normal.clone(), q0: this.q, th0: this.th, arc: null, cb: null, hang: 0, lipT: 0, rise: 0, tap: 0 });
+  }
+  batida(dt) {
+    this.t += dt; const k = Math.min(1, this.t / this.T), top = topQ(this.u); this.u = Math.max(this.hollow ? 3.4 : 1.2, this.u - .5 * dt);
+    this.hit = k > .12 && k < .8; if (!this.hitK && k > .3) { this.hitK = true; this.power = this.force(); this.events.push('hit'); }
+    // a parede logo abaixo do lip é que dá a direção "para cima"
+    frame(this.u, top + 1.3, this.f); _n.copy(this.f.normal); _t.crossVectors(_X, _n).normalize().negate();
+    const out = ss(0, .42, k) * (1 - ss(.5, 1, k)); frame(this.u, k < .42 ? this.q0 + (top - this.q0) * ss(0, .4, k) : top + 1.25 * ss(.45, 1, k), this.f);
+    this.pos.copy(this.f.pos).addScaledVector(_t, this.h * out).addScaledVector(_n, .22 * out); if (k < .25) this.pos.lerp(this.s0, 1 - ss(0, .25, k));
+    _u.copy(this.n0).lerp(_n, ss(0, .25, k)).lerp(this.f.normal, ss(.75, 1, k)).normalize();
+    const up = -1.5; this.th = k < .36 ? this.th0 + (up - this.th0) * ss(0, .3, k) : up + (1.2 - up) * ss(.36, .84, k); this.setDir(this.th, _u);
+    this.turn = .9 * ss(.25, .5, k) * (1 - .6 * ss(.8, 1, k)); this.slide = .35 * Math.sin(Math.PI * ss(.3, .95, k)); this.crouch = .62 - .5 * ss(.05, .35, k) + .6 * ss(.4, .7, k) - .25 * ss(.8, 1, k); this.air = .3 * out; // estica subindo, recolhe na virada
+    if (k >= 1) { Object.assign(this, { state: 'surf', q: top + 1.25, th: 1.2, v: clamp(this.v * .94, 8.5, 15), air: 0, hit: false, last: .95, ext: .95 }); this.award('Batida', 380); }
+  }
+  // Roundhouse: sobe na espuma de costas para o caminho, bate e vira para o outro lado, voltando para a parede
+  goHouse() {
+    Object.assign(this, { state: 'house', t: 0, T: 1.05, hitK: false, s0: this.pos.clone(), n0: this.f.normal.clone(), u0: this.u, u1: Math.min(this.u, Math.max(this.hollow ? 4.9 : 2.4, this.u - 2.6)), q0: this.q, th0: this.th < 0 ? this.th + Math.PI * 2 : this.th, arc: null, cb: null, hang: 0, lipT: 0, rise: 0, tap: 0 });
+  }
+  house(dt) {
+    this.t += dt; const k = Math.min(1, this.t / this.T), up = ss(0, .42, k); this.u = this.u0 + (this.u1 - this.u0) * ss(0, .5, k) + 1.2 * ss(.55, 1, k); const top = topQ(this.u), q1 = Math.max(top + .15, Math.min(this.q0, 9.6));
+    this.q = this.q0 + (q1 - this.q0) * up + (11.8 - q1) * ss(.5, 1, k); frame(this.u, this.q, this.f); this.hit = k > .2 && k < .85;
+    if (!this.hitK && k > .4) { this.hitK = true; this.power = this.force(); this.events.push('hit'); }
+    const out = Math.sin(Math.PI * ss(.22, .72, k)); this.pos.copy(this.f.pos).addScaledVector(this.f.normal, .3 * out); this.pos.y += .35 * out; if (k < .25) this.pos.lerp(this.s0, 1 - ss(0, .25, k));
+    _u.copy(this.n0).lerp(this.f.normal, ss(0, .3, k)).normalize(); this.th = this.th0 + (3.95 - this.th0) * up + (.45 - 3.95) * ss(.42, .95, k); this.setDir(this.th, _u);
+    this.turn = k < .42 ? -.35 * up : -.95 * (1 - .7 * ss(.8, 1, k)); this.slide = .4 * out; this.crouch = .6 - .4 * ss(.15, .4, k) + .55 * ss(.42, .7, k) - .3 * ss(.8, 1, k); this.air = .25 * out;
+    if (k >= 1) { Object.assign(this, { state: 'surf', q: 11.8, th: .45, v: clamp(this.v, 9.5, 15), air: 0, hit: false, last: .7, ext: .7 }); this.award('Cutback Roundhouse', 720); }
+  }
+  force() { return clamp(.12 + this.bt * .6 + (this.v - 7) / 18, .1, 1); }
   goSpin() {
     Object.assign(this, { state: 'spin', t: 0, T: .82 / Math.sqrt(this.bd.spin), tap: 0, air: 0, grab: 0, s0: this.pos.clone(), q0: this.q, dq: 1.5 / clamp(this.f.len, .8, 3), th0: this.th, arc: null, cb: null, hang: 0, lipT: 0, rise: 0 }); this.events.push('spin');
   }
@@ -208,7 +269,7 @@ export class Ride {
     if (k >= 1) { Object.assign(this, { state: 'surf', th: .55, v: clamp(this.v * .92, 8.5, 14), air: 0, last: .9, ext: .9 }); this.award('360', 400); }
   }
   launch(vy) {
-    Object.assign(this, { state: 'air', t: 0, inTube: false, th0: this.th, spin: 0, spinV: 0, grab: 0, grabKind: '', grabs: {}, vx: this.v * Math.cos(this.th), T: clamp(vy * .155, .7, 1.75), h: clamp(vy * vy / 26, .7, 5), hang: 0, lipT: 0, slide: 0, arc: null, cb: null });
+    Object.assign(this, { state: 'air', t: 0, lock: false, inTube: false, th0: this.th, spin: 0, spinV: 0, grab: 0, grabKind: '', grabs: {}, vx: this.v * Math.cos(this.th), T: clamp(vy * .155, .7, 1.75), h: clamp(vy * vy / 26, .7, 5), hang: 0, lipT: 0, slide: 0, arc: null, cb: null });
     if (this.th0 < -Math.PI / 2) this.th0 = -Math.PI / 2 - (-Math.PI / 2 - this.th0) * .4;
     this.p0 = this.pos.clone(); this.n0 = this.f.normal.clone(); this.events.push('launch');
   }
@@ -216,9 +277,10 @@ export class Ride {
     if (this.tap && !this.held && this.t < .14) return this.goSpin(); // tocou no lip e soltou bem na hora de decolar: era o 360
     const sup = this.grabKind === 'Superman' ? this.grab : 0;
     this.t += dt * (1 - .35 * sup); const k = Math.min(1, this.t / this.T), arc = 4 * k * (1 - k); // esticado, plana um pouco mais: dá tempo de voltar
-    this.spinV += (inp.steer * 7.4 * this.bd.spin - this.spinV) * (1 - Math.exp(-dt * 7)); this.spin += this.spinV * dt;
+    const steer = this.lock ? 0 : inp.steer; // esticado no Superman não dá para girar
+    this.spinV += (steer * 7.4 * this.bd.spin - this.spinV) * (1 - Math.exp(-dt * (this.lock ? 14 : 7))); this.spin += this.spinV * dt;
     const full = Math.round(this.spin / (Math.PI * 2)) * Math.PI * 2;
-    if (Math.abs(inp.steer) < .1) this.spin += (full - this.spin) * 2.6 * dt;
+    if (Math.abs(steer) < .1) this.spin += (full - this.spin) * 2.6 * dt;
     this.u = Math.max(6.6, this.u + (Math.max(this.vx, 6.5) - vb) * dt);
     frame(this.u, 11.3, this.f);
     const e = ss(0, 1, k);
@@ -231,18 +293,19 @@ export class Ride {
       this.fwd.applyAxisAngle(ax, g); this.up.applyAxisAngle(ax, g); this.pos.y += .75 * ss(0, 1, sup);
     }
     // grabs: ↑ = Indy (mão de trás) · ↓ = Método (mão da frente) · os dois, ou ↓ duas vezes e segura = Double Grab · ↑ duas vezes e segura = Superman
-    const want = k > .08 && k < .84 ? (this.twice ? (k < .6 ? 'Superman' : '') : this.twiceB || (inp.grab && inp.brake) ? 'Double Grab' : inp.grab ? 'Indy' : inp.brake ? 'Método' : '') : '';
+    const want = k > .08 && k < .84 ? (this.twice && (this.lock || (Math.abs(this.spin) < .6 && Math.abs(this.spinV) < 3)) ? (k < .6 ? 'Superman' : '') : this.twiceB || (inp.grab && inp.brake) ? 'Double Grab' : inp.grab ? 'Indy' : inp.brake ? 'Método' : '') : '';
     if (want && want !== this.grabKind && (this.grab < .3 || want === 'Double Grab')) this.grabKind = want;
+    if (want === 'Superman') this.lock = true;
     const holding = want && want === this.grabKind; this.grab += ((holding ? 1 : 0) - this.grab) * (1 - Math.exp(-dt * (this.grabKind === 'Superman' ? 8 : 13))); if (this.grabKind === 'Superman') this.grab = Math.min(this.grab, 1 - ss(.58, .9, k)); /* solta sozinho e volta a pisar na prancha antes do pouso */ if (holding) this.grabs[want] = (this.grabs[want] || 0) + dt;
-    this.turn = inp.steer * .6; this.crouch = Math.max(.35 + arc * .4, this.grab); this.air = Math.min(1, arc * 1.5);
+    this.turn = steer * .6; this.crouch = Math.max(.35 + arc * .4, this.grab); this.air = Math.min(1, arc * 1.5);
     if (k >= 1) {
       this.air = 0; if (Math.abs(this.spin - full) > 1.25 || Math.abs(this.spinV) > 5.8) return this.fall('spin');
-      const deg = Math.abs(Math.round(full / Math.PI * 180));
+      const deg = Math.abs(Math.round(full / Math.PI * 180)), n = Math.round(deg / 360), rot = n ? ['', 'Double ', 'Triple '][Math.min(2, n - 1)] + (full < 0 ? 'Alley-oop' : 'Full Rotation') : 'Aéreo'; // girar para o lado da espuma é alley-oop
       Object.assign(this, { state: 'surf', q: 11.3, th: .75, v: clamp(this.v, 10.5, 15) });
       this.events.push('land'); const g = ['Superman', 'Double Grab', 'Método', 'Indy'].find(n => this.grabs[n] > .2), hold = Object.values(this.grabs).reduce((a, b) => a + b, 0); this.grab = 0; // vale o grab mais difícil que segurou
-      this.award('Aéreo' + (deg ? ' ' + deg : '') + (g ? ' ' + g : ''), 260 + this.T * 120 + deg * 1.1 + (g ? { Superman: 420, 'Double Grab': 230 }[g] || 120 : 0) + (g ? hold * 260 : 0));
+      this.award(rot + (g ? ' ' + g : ''), 260 + this.T * 120 + deg * 1.1 + (g ? { Superman: 230, 'Double Grab': 230 }[g] || 120 : 0) + (g ? hold * (g === 'Superman' ? 180 : 260) : 0));
     }
   }
-  fall(why) { Object.assign(this, { state: 'fall', why, t: 0, inTube: false, tube: 0, air: 0, grab: 0, absorb: 0, slide: 0, arc: null, hang: 0 }); this.events.push('fall'); }
+  fall(why) { Object.assign(this, { state: 'fall', why, t: 0, inTube: false, hit: false, tube: 0, tubePts: 0, tubeDeep: 0, tubeUp: 0, tubeRate: 0, deep: 0, air: 0, grab: 0, absorb: 0, slide: 0, arc: null, hang: 0 }); this.events.push('fall'); }
 }
-const _X = new THREE.Vector3(1, 0, 0), _Y = new THREE.Vector3(0, 1, 0), _u = new THREE.Vector3();
+const _X = new THREE.Vector3(1, 0, 0), _Y = new THREE.Vector3(0, 1, 0), _u = new THREE.Vector3(), _n = new THREE.Vector3(), _t = new THREE.Vector3(), _p = new THREE.Vector3(), _g = newFrame(), PIV = .55; // PIV: do meio da prancha até o pé de trás

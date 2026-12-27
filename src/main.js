@@ -62,7 +62,7 @@ function setSpot(s) {
 
 const friends = new Map(), feed = new Map(), room = new Room({
   change: () => galera(), go: fresh => enterHeat(fresh), end: rank => showEnd(rank), state: (id, d) => friends.get(id)?.push(d),
-  trick: (id, name, pts) => { const f = friends.get(id); if (!f || !heat) return; feed.set(id, { x: `${name} +${fmt(pts)}`, t: performance.now() + 1600 }); if (f.surfer.group.visible) spray.blast(f.s.pos, Math.min(1, .2 + pts / 900), { x: -5, z: 0 }, quality * .6); },
+  trick: (id, name, pts) => { const f = friends.get(id); if (!f || !heat) return; feed.set(id, { x: `${name} +${fmt(pts)}`, t: performance.now() + 1600 }); if (f.surfer.group.visible) spray.blast(f.s.pos, Math.min(1, pts / 600), { x: -5, z: 0 }, quality * .6); },
   fps: () => fpsNow, joined: name => { if (!playing) status(`${name} entrou na sala.`); }, lost: code => comeBack(code),
   closed: text => { if (heat) menu(); body.classList.remove('ended'); if (text) { showTab('galera'); status(text); } },
 }, l => cleanLook(l));
@@ -95,7 +95,7 @@ function trick(t, r) {
   const pts = Math.max(10, Math.round(t.pts / (1 + rep * .5) * mult() / 10) * 10); addScore(pts);
   say(t.name, combo.length > 1 ? multTxt() : '', t.strong); flyPoints(pts);
   const st = CALLS.streak[combo.length];
-  if (st) hype(st); else if (/Superman/.test(t.name)) hype(pick(CALLS.sup)); else if (/Indy|Método|Double/.test(t.name)) hype(pick(CALLS.grab)); else if (t.name === '360') hype(pick(CALLS.club)); else if (/^Aéreo/.test(t.name)) hype(pick(CALLS.air)); else if (t.name === 'Floater') hype(pick(CALLS.float)); else if (t.name === 'Tubo') hype(pick(CALLS.tube)); else if (/^Hang/.test(t.name)) hype(pick(CALLS.nose)); else if (/roundhouse/.test(t.name)) hype(pick(CALLS.round)); else if (t.strong) hype(pick(CALLS.strong));
+  if (st) hype(st); else if (/Superman/.test(t.name)) hype(pick(CALLS.sup)); else if (/Indy|Método|Double/.test(t.name)) hype(pick(CALLS.grab)); else if (t.name === '360') hype(pick(CALLS.club)); else if (/^Aéreo|Rotation|Alley/.test(t.name)) hype(pick(CALLS.air)); else if (t.name === 'Floater') hype(pick(CALLS.float)); else if (/^Tubo/.test(t.name)) hype(pick(CALLS.tube)); else if (/^Hang/.test(t.name)) hype(pick(CALLS.nose)); else if (/Roundhouse/.test(t.name)) hype(pick(CALLS.round)); else if (t.strong) hype(pick(CALLS.strong));
 }
 function milestones() { // comemora marcas redondas e recorde
   const old = best[spot.id] || 0; if (!beat && old > 0 && score > old) { beat = true; hype('Sua melhor sessão nesse pico!'); return; }
@@ -103,18 +103,19 @@ function milestones() { // comemora marcas redondas e recorde
 }
 const REASON = { lip: ['O lip te amassou', 'O lip caiu na cabeça'], foam: ['A espuma te engoliu', 'Ficou pra trás'], spin: ['Voltou torto', 'Faltou completar o giro'] };
 function onEvent(e, r) {
-  if (e === 'launch') { spray.burst(r.pos, 30, 2.6, { x: -3, y: 4, z: -1 }); splash(.6); }
-  if (e === 'float') { spray.burst(r.pos, 36, 2, { x: -4, y: 3, z: 1 }); splash(.6); }
-  if (e === 'spin') { spray.burst(r.pos, 60, 3, { x: -5, y: 5, z: -1 }); splash(.8); shake = Math.max(shake, .18); }
+  if (e === 'launch') { spray.burst(r.pos, 8, 1.6, { x: -3, y: 2.4, z: -1 }); splash(.35); }
+  if (e === 'float') { spray.burst(r.pos, 10, 1.4, { x: -4, y: 2, z: 1 }); splash(.4); }
+  if (e === 'spin') { spray.burst(r.pos, 12, 1.8, { x: -5, y: 2.6, z: -1 }); splash(.4); shake = Math.max(shake, .08); }
+  if (e === 'hit') { spray.blast(tmp.copy(r.pos).addScaledVector(r.fwd, -.5), Math.min(1.15, r.power * r.bd.water), { x: -4 - r.fwd.x * 2, z: 1.5 }, quality); splash(.25 + r.power * .75); shake = Math.max(shake, r.power * .4); }
   if (e === 'drop') splash(.4);
   if (e === 'splat') { spray.burst(tmp.copy(r.pos).addScaledVector(r.fwd, -.8), 80, 3.4, { x: -6, y: 4.5, z: 2.5 }); shake = .5; splash(1); }
-  if (e === 'land') { spray.burst(r.pos, 40, 2.2, { x: -4, y: 2.5, z: 1 }); shake = .25; splash(.8); }
-  if (e === 'bottom') { spray.burst(r.pos, Math.round(14 + 26 * r.bt), 1.6, { x: -5, y: 1.6, z: 3 }); splash(.3 + r.bt * .3); }
+  if (e === 'land') { spray.burst(r.pos, 16, 1.6, { x: -4, y: 1.8, z: 1 }); shake = .2; splash(.6); }
+  if (e === 'bottom') { splash(.12 + r.bt * .15); }
   if (e === 'trick') {
     const t = r.trick; if (playing && (!heat || (!warming() && !room.over))) { trick(t, r); if (heat) room.sendTrick(t.name, t.pts); }
-    if (/Batida|Snap|Rasgada|Cutback|^360/.test(t.name)) { spray.blast(tmp.copy(r.pos).addScaledVector(r.fwd, -.6), Math.min(1.15, t.power * r.bd.water), { x: -4.5 - r.fwd.x * 2.5, z: -r.fwd.z * 3 }, quality); splash(.45 + t.power * .55); shake = Math.max(shake, .08 + t.power * .3); }
+    if (/Snap|Rasgada|Cutback$|^360/.test(t.name)) { spray.blast(tmp.copy(r.pos).addScaledVector(r.fwd, -.6), Math.min(1.15, t.power * r.bd.water), { x: -4.5 - r.fwd.x * 2.5, z: -r.fwd.z * 3 }, quality); splash(.25 + t.power * .75); shake = Math.max(shake, t.power * .36); }
   }
-  if (e === 'fall') { spray.burst(r.pos, 90, 4, { x: -4, y: 4, z: 1 }); shake = .6; splash(1); say('Vaca!', pick(REASON[r.why])); combo = []; saveBest(); }
+  if (e === 'fall') { spray.burst(r.pos, 26, 2.4, { x: -4, y: 2.6, z: 1 }); shake = .5; splash(.7); say('Vaca!', pick(REASON[r.why])); combo = []; saveBest(); }
 }
 
 function tick(dt, inp) {
@@ -124,17 +125,17 @@ function tick(dt, inp) {
   const r = ride; r.step(dt, inp, vb); for (const e of [...r.events]) onEvent(e, r);
   if (playing) {
     if (combo.length && (comboT -= r.state === 'air' || r.state === 'float' || r.inTube ? 0 : dt) <= 0) { combo = []; saveBest(); }
-    if (r.inTube && r.tube > .3) addScore(dt * 180 * mult()); // dentro do tubo o placar não para
+    if (r.inTube && r.tube > .3) addScore(dt * r.tubeRate * mult()); // dentro do tubo o placar não para
     milestones();
   }
-  if (r.state === 'fall' && r.t > 1.7) { r.reset(); trail.clear(); flash = .8; }
+  if (r.state === 'fall' && r.t > 2.1) { r.reset(); trail.clear(); flash = .8; }
 
-  surfer.group.visible = r.state !== 'fall' || r.t < .12; surfer.update(dt, r); r.snap = false;
+  surfer.group.visible = true; surfer.update(dt, r); wipeWater(surfer, dt); r.snap = false;
   shared.uSurfer.value.set(r.pos.x, r.pos.y, r.pos.z, r.state === 'surf' ? 1 : 0);
   trail.update(dt, vb, r.state === 'surf' ? { u: r.u - Math.cos(r.th) * .7, q: r.q - Math.sin(r.th) * .7 / r.f.len, w: .1 + Math.abs(r.turn) * .14 + r.slide * .1 } : null);
   if (r.state === 'surf') {
-    // força da curva: borda cravada × velocidade, com o embalo da cavada somando na manobra de cima
-    const sp = Math.max(.35, (r.v - 3) / 9), edge = Math.max(0, Math.abs(r.turn) - .15) + r.slide * 1.5, force = Math.min(3, edge * sp * (1 + .45 * r.bt) * r.bd.water);
+    // cavada e curva sem pressão deixam só um rastro leve da borda; o leque grande é da manobra de cima com pressão
+    const sp = Math.max(.35, (r.v - 3) / 9), edge = Math.max(0, Math.abs(r.turn) - .15) + r.slide * 1.5, full = edge * sp * (1 + .45 * r.bt) * r.bd.water, x = Math.min(1, Math.max(0, (r.force() - .4) / .4)), force = Math.min(3, Math.min(.3, full) + (r.turn > 0 ? full * x * x * (3 - 2 * x) : 0));
     spray.carve(r.pos, r.fwd, surfer.R, r.up, r.turn, force, dt, quality);
   }
   if (r.state === 'float' && !r.drop) for (let n = spray.rate('float', 70 * quality, dt); n-- > 0;) spray.emit(r.pos.x - .7, r.pos.y + .05, r.pos.z + (Math.random() - .5) * .5, -5, 1 + Math.random() * 2, (Math.random() - .3) * 3, .1 + Math.random() * .3, .6, .7, 1.8, 8);
@@ -168,11 +169,17 @@ function camera(dt) {
   cam.up.set(tubeCam * .05, 1, 0); cam.lookAt(lookP); cam.updateProjectionMatrix();
 }
 
+// água da vaca: pancada quando o corpo bate e espuma em volta enquanto ele rola
+function wipeWater(s, dt) {
+  const g = s.rag; if (!g) return;
+  if (s.splash) { s.splash = 0; spray.burst(s.mid, Math.round(70 * (.4 + .6 * quality)), 2.4, { x: -2, y: 4.6, z: 1.5 }); if (s === surfer) splash(.9); }
+  if (g.in && (g.foam = (g.foam || 0) + dt) > .06) { g.foam = 0; spray.burst(s.mid, 5, 1.1, { x: -1, y: 1.1, z: .5 }); }
+}
 function hud() {
   $('kmh').textContent = Math.round(ride.v * 3.6); $('rhythm').style.transform = `scaleX(${ride.rhythm.toFixed(3)})`; shown = score - shown < 1 ? score : shown + (score - shown) * .13; $('score').textContent = fmt(shown); $('left').style.transform = `scaleX(${combo.length ? Math.max(0, comboT / COMBO).toFixed(3) : 0})`;
-  $('tube').classList.toggle('show', ride.inTube && ride.tube > .3); $('tube').classList.toggle('risk', ride.hang > .08); $('tubeT').textContent = ride.tube.toFixed(1).replace('.', ',');
+  $('tube').classList.toggle('show', ride.inTube && ride.tube > .3); $('tube').classList.toggle('risk', ride.hang > .08 || ride.lipT > .04); $('tubeT').textContent = ride.tube.toFixed(1).replace('.', ','); $('tubeM').textContent = '×' + (ride.tubeRate / 120).toFixed(1).replace('.', ',');
   const txt = combo.length > 1 ? combo.slice(-4).join(' + ') + '  ' + multTxt() : ''; if ($('combo').textContent !== txt) $('combo').textContent = txt;
-  const gl = ride.state === 'air' ? 'Grab' : '360'; if ($('bGrab').dataset.k !== gl + look.board) { $('bGrab').dataset.k = gl + look.board; $('bGrab').textContent = gl === '360' && ride.bd.nose ? 'Bico' : gl; $('bDown').textContent = gl === 'Grab' ? 'Método' : 'Atrasar'; }
+  const gl = ride.state === 'air' ? 'Grab' : ride.inTube ? 'Em pé' : '360'; if ($('bGrab').dataset.k !== gl + look.board) { $('bGrab').dataset.k = gl + look.board; $('bGrab').textContent = gl === '360' && ride.bd.nose ? 'Bico' : gl; $('bDown').textContent = gl === 'Grab' ? 'Método' : gl === 'Em pé' ? 'Agachar' : 'Atrasar'; }
   $('flash').style.opacity = flash;
 }
 
@@ -185,16 +192,20 @@ $('play').onclick = () => !room.on ? start() : room.live ? enterHeat(false) : ro
 const GUIDE = [
   ['Virar', '[←] [→]', 'Arrasta o polegar do lado esquerdo', 'Vai no lip e volta na base: é isso que dá velocidade.'],
   ['Atrasar pra entubar', 'Segura [↓]', 'Segura [Atrasar]', 'Freia a prancha e espera o lip te cobrir.'],
-  ['Batida, rasgada e cutback', 'Curva forte com [←] [→]', 'Curva forte com o polegar', 'Saem sozinhas, sem botão.'],
+  ['Em pé no tubo', 'Dentro do tubo, segura [↑]', 'Dentro do tubo, segura [Em pé]', 'Vale mais, mas o lip pega mais fácil. Quanto mais fundo, mais pontos.'],
+  ['Agachar no tubo', 'Dentro do tubo, segura [↓]', 'Dentro do tubo, segura [Agachar]', 'Mais seguro e te deixa mais fundo, mas vale menos que em pé.'],
+  ['Batida', 'Sobe reto e vira quando chegar no lip', 'Sobe reto e vira quando chegar no lip', 'A prancha passa do lip e volta de bico pra baixo.'],
+  ['Rasgada', 'Curva forte no alto da parede', 'Curva forte no alto da parede', 'Vira antes de encostar no lip.'],
+  ['Cutback Roundhouse', 'Lá na frente, vira de volta pra espuma e depois vira pro outro lado', 'Lá na frente, vira de volta pra espuma e depois vira pro outro lado', 'Fecha com uma batida na espuma.'],
   ['360', 'Um toque no [↑]', 'Um toque no [360]', 'Tem que ser na hora, já pertinho do lip.'],
   ['Hang Ten (só no longboard)', 'Na parede, segura [↑]', 'Na parede, segura [Bico]', 'Anda até o bico. Quanto mais tempo lá, mais vale. No long, um toque no mesmo botão faz o 360.'],
   ['Floater', 'Só a direção', 'Só a direção', 'Chega no lip na diagonal, sem virar forte.'],
   ['Aéreo', 'Só a direção', 'Só a direção', 'Sobe reto pro lip com bastante velocidade.'],
-  ['Girar no aéreo', 'No ar, [←] ou [→]', 'No ar, arrasta o polegar', 'Solta a tempo de pousar reto.'],
+  ['Full Rotation e Alley-oop', 'No ar, [←] ou [→]', 'No ar, arrasta o polegar', 'Alley-oop é girando pro lado da espuma. Solta a tempo de pousar reto.'],
   ['Indy', 'No ar, segura [↑]', 'No ar, segura [Grab]', 'Mão de trás na borda.'],
   ['Método', 'No ar, segura [↓]', 'No ar, segura [Método]', 'Mão da frente na borda.'],
   ['Double Grab', 'No ar, [↓] [↓] e segura, ou [↑] e [↓] juntos', 'No ar, dois toques no [Método] e segura', 'As duas mãos na prancha.'],
-  ['Superman', 'No ar, [↑] [↑] e segura', 'No ar, dois toques no [Grab] e segura', 'É o grab que mais vale.'],
+  ['Superman', 'No ar, [↑] [↑] e segura', 'No ar, dois toques no [Grab] e segura', 'Esticado não dá pra girar.'],
   ['Pausar', '[Esc] ou [P]', 'Botão no canto de cima', ''],
 ];
 let helpFrom = null;
@@ -299,7 +310,7 @@ function galera() {
   const b = $('play'); b.disabled = room.on && !room.host && !room.live; b.textContent = !room.on ? 'Bora dropar' : room.live ? (room.player(room.me)?.score ? 'Voltar pra bateria' : 'Entrar na bateria') : room.host ? (room.players.length > 1 ? 'Começar pra todo mundo' : 'Começar sozinho') : 'Esperando começar';
   body.classList.toggle('inRoom', room.on); if (room.on) body.classList.remove('invite');
   if (!room.on) { body.classList.remove('dono'); pickHud(); return spots(); } const s = SPOTS.find(x => x.id === room.spot); if (s && s !== spot && !playing) setSpot(s); spots(); pickHud();
-  $('code').textContent = room.code; $('where').textContent = room.free ? 'Bateria de tempo livre' : `Bateria de ${room.dur / 60} minutos`;
+  $('code').textContent = room.code; $('linkT').value = link(); $('where').textContent = room.free ? 'Bateria de tempo livre' : `Bateria de ${room.dur / 60} minutos`;
   const n = room.players.length, boss = room.player('h')?.n || 'quem criou a sala';
   $('waitT').textContent = room.live ? 'A bateria tá rolando. Entra aí!' : room.host ? (n > 1 ? 'Quando a galera toda estiver aqui, solta a bateria.' : 'Manda o link e espera a galera aparecer aqui.') : `${boss} vai soltar a bateria. Começa pra todo mundo junto.`;
   $('who').replaceChildren(...room.players.map(p => { const li = el('li'), dot = el('u'); dot.style.background = LOOKS.shorts[p.look.shorts]; li.append(dot, el('span', '', p.n)); if (p.id === room.me) li.append(el('i', '', 'você')); else if (p.id === 'h') li.append(el('i', '', 'criou a sala')); const s = el('small'); s.dataset.id = p.id; li.append(signal(s, p.id, true)); return li; }), ...(n < MAX ? [el('li', 'free', n === MAX - 1 ? '1 vaga' : `${MAX - n} vagas`)] : []));
@@ -316,17 +327,25 @@ async function connecting(fn, wait) {
   status(wait); body.classList.add('busy'); const bs = document.querySelectorAll('#out button, #enter'); bs.forEach(b => b.disabled = true);
   try { await fn(); status(''); } catch (e) { if (e.key !== 'cancel') status(e.message); } bs.forEach(b => b.disabled = false); body.classList.remove('busy');
 }
-const holdOn = () => status('A sala ainda não respondeu. Quem criou precisa estar com o jogo aberto. Tentando de novo...');
+const holdOn = () => status('Quem criou a sala precisa estar com o jogo aberto na tela. Deixa aberto aqui que tu entra sozinho assim que a pessoa voltar...');
 function comeBack(code) { if (heat) menu(); showTab('galera'); connecting(() => room.join(code, nick, { ...look }, () => status('Tentando voltar pra sala...')), 'A conexão caiu. Voltando pra sala...'); }
 let invited = '';
 $('nick').value = $('nick2').value = nick; $('make').onclick = () => enterRoom(() => room.create(nick, { ...look }, spot.id), 'Abrindo a sala...');
 $('joinF').onsubmit = e => { e.preventDefault(); const c = cleanCode($('codeIn').value); if (c.length < 6) return status('O código tem 6 letras e números.'); enterRoom(() => room.join(c, nick, { ...look }), 'Entrando na sala...'); };
 $('inviteF').onsubmit = e => { e.preventDefault(); enterRoom(() => room.join(invited, nick, { ...look }, holdOn), 'Entrando na sala...'); };
 $('alone').onclick = () => { room.leave(); body.classList.remove('invite'); history.replaceState(null, '', location.pathname); status(''); showTab('pico'); };
+// Copiar o link: tenta de dois jeitos e sempre diz o que aconteceu. Se o navegador bloquear, o link está à vista para copiar na mão.
+async function copyLink() {
+  const box = $('linkT'), b = $('share'); let ok = false;
+  try { await Promise.race([navigator.clipboard.writeText(link()), new Promise((_, no) => setTimeout(no, 700))]); ok = true; } catch { }
+  if (!ok) { box.focus(); box.setSelectionRange(0, 999); try { ok = document.execCommand('copy'); } catch { } }
+  b.textContent = ok ? 'Link copiado' : 'Copia o link aí embaixo'; clearTimeout(copyLink.t); copyLink.t = setTimeout(() => b.textContent = 'Chamar a galera', 2500);
+}
 $('share').onclick = async () => {
-  const url = link(); if (input.touch && navigator.share) { try { await navigator.share({ title: document.title, text: 'Bora cair numa bateria?', url }); } catch { } return; }
-  try { await navigator.clipboard.writeText(url); $('share').textContent = 'Link copiado'; setTimeout(() => $('share').textContent = 'Chamar a galera', 1800); } catch { status(url); }
+  if (input.touch && navigator.share) try { return await navigator.share({ title: document.title, text: 'Bora cair numa bateria?', url: link() }); } catch (e) { if (e.name === 'AbortError') return; } // fechou a janelinha: tudo certo; outro erro: copia
+  copyLink();
 };
+$('linkT').onclick = copyLink;
 $('leave').onclick = () => { if (location.search) history.replaceState(null, '', location.pathname); room.leave(); };
 let beats = 0; setInterval(() => { if (room.on && (room.live || ++beats % 20 === 0)) room.sendState(pack(ride, score, !playing || paused)); }, STEP);
 setInterval(() => { room.measure(); if (room.on && !playing) document.querySelectorAll('#who [data-id]').forEach(x => signal(x, x.dataset.id, true)); }, 1000);
@@ -346,7 +365,7 @@ let last = performance.now();
 renderer.setAnimationLoop(now => {
   const ms = Math.max(0, now - last); last = now; frames++; if (window.__hold) return;
   if (!paused) { const dt = Math.min(.034, ms / 1000), mine = playing && (!heat || (!warming() && !room.over)), inp = mine ? readInput(dt) : pilot(ride); if (mine && mirror()) inp.steer *= -1; tick(dt, inp); hud(); adapt(ms); }
-  if (heat && friends.size) { cam.updateMatrixWorld(); for (const p of room.players) { const f = friends.get(p.id); if (f) { f.surfer.front = frontOf(p.look); f.update(Math.min(.05, ms / 1000), ride.pos, cam, mirror(), innerWidth, innerHeight, spray, quality); } } }
+  if (heat && friends.size) { cam.updateMatrixWorld(); for (const p of room.players) { const f = friends.get(p.id); if (f) { f.surfer.front = frontOf(p.look); f.update(Math.min(.05, ms / 1000), ride.pos, cam, mirror(), innerWidth, innerHeight, spray, quality); wipeWater(f.surfer, Math.min(.05, ms / 1000)); } } }
   renderer.render(scene, cam);
 });
 galera(); { const c = cleanCode(new URLSearchParams(location.search).get('sala')); if (c.length === 6) { invited = c; showTab('galera'); body.classList.add('invite'); $('inviteC').textContent = c; } }

@@ -21,7 +21,7 @@ export class Spray {
         void main(){ vD=aD; vec4 e=viewMatrix*vec4(position,1.); vZ=-e.z; gl_Position=projectionMatrix*e; gl_PointSize=aD.y<=0.?0.:min(aD.x*uScale/max(vZ,.3),320.); }`,
       fragmentShader: `varying vec3 vD; varying float vZ; uniform sampler2D tN;
         void main(){ vec2 c=gl_PointCoord-.5; float r=length(c)*2.; if(r>1.) discard;
-          float n=texture2D(tN,gl_PointCoord*.22+vD.z).r; float a=smoothstep(1.,.15,r+(n-.5)*1.1)*vD.y*smoothstep(.4,2.5,vZ);
+          float n=texture2D(tN,gl_PointCoord*.22+vD.z).r; float a=smoothstep(1.,.15,r+(n-.5)*1.1)*vD.y*smoothstep(.8,4.5,vZ);
           gl_FragColor=vec4(mix(vec3(.62,.76,.84),vec3(1.,.95,.88),clamp(n*1.1-c.y*.7,0.,1.)),a);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
@@ -42,6 +42,21 @@ export class Spray {
     for (let k = this.rate('mound', 80 * q, dt); k-- > 0;) { const u = -14 - Math.pow(Math.random(), 1.6) * 50; point(u, R(5, 7.6), p); this.emit(p.x, p.y, p.z, R(-6, -2), R(1, 5), R(-2, 3), R(.7, 2), R(.5, 1.1), .38, 1.5, 9); }
   }
   burst(p, n, power, dir) { for (; n-- > 0;) this.emit(p.x + R(-.4, .4), p.y + R(0, .3), p.z + R(-.4, .4), dir.x + R(-1, 1) * power, dir.y + R(0, 1.2) * power, dir.z + R(-1, 1) * power, R(.12, .7), R(.5, 1.3), .7, 1.6); }
+  // Leque da borda: nasce na rabeta e abre para fora da curva. force: 0 (reto) a ~3 (curva cravada em velocidade)
+  carve(pos, fwd, right, up, turn, force, dt, q, key = 'rail') {
+    if (force < .15) return; const side = Math.sign(turn) || 1, f2 = force * force;
+    for (let n = this.rate(key, (150 * force + 330 * f2) * (.35 + .65 * q), dt); n-- > 0;) {
+      const m = Math.random(), t = Math.random(), drop = Math.random() < .45, k = -side * (1.5 + 5.2 * m) * Math.min(1.9, .35 + force * .6), b = -.95 + t * 1.1; // sai de toda a borda de trás, não de um ponto só
+      this.emit(pos.x + fwd.x * b - right.x * side * .22, pos.y + fwd.y * b + .08, pos.z + fwd.z * b - right.z * side * .22,
+        -fwd.x * 1.8 - 3 + right.x * k, 1.4 + (1.6 + 5.4 * m) * Math.min(2, .35 + force * .75) - fwd.y * 1.6 + up.y, up.z * 2 * Math.min(1.5, force) + right.z * k + R(-.6, .6),
+        drop ? .05 + .08 * m : .1 + m * m * (.24 + .34 * force), .4 + m * (.4 + .3 * force), drop ? 1 : .8, drop ? .3 : 1.9, 9);
+    }
+  }
+  // Explosão no lip: quanto mais forte, mais gotas, mais alto e mais aberto
+  blast(p, power, dir, q) {
+    const n = Math.round((50 + 340 * power * power) * (.4 + .6 * q)), up = 3.4 + 7.5 * power;
+    for (let i = 0; i < n; i++) { const a = Math.random(), m = Math.sqrt(Math.random()), big = Math.random() < .25; this.emit(p.x + R(-.6, .6), p.y + R(-.1, .3), p.z + R(-.4, .4), dir.x + R(-1, 1) * (1.6 + 3 * power), up * (.25 + .85 * m), dir.z + R(-1, 1) * (1.2 + 2.4 * power), big ? R(.5, .8 + power) : R(.1, .4), R(.5, .8 + .8 * power), big ? .5 : .85, big ? 2 : 1.2, 9); }
+  }
   update(dt) {
     const { p, v, d } = this;
     for (let i = 0; i < this.n; i++) {

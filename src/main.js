@@ -4,6 +4,7 @@ import { buildScene, shared, TILE } from './scene.js';
 import { Surfer, LOOKS, DEFAULT } from './surfer.js';
 import { Spray, Trail } from './effects.js';
 import { Ride } from './ride.js';
+import { BOARDS, BARS, SHAPERS, CREW, MIRROR } from './gear.js';
 import { SPOTS } from './spots.js';
 import { initTouch, readInput, input, resetZoom } from './input.js';
 import { startAudio, setSound, sound, mix, splash } from './audio.js';
@@ -13,14 +14,18 @@ import { Friend, pack, STEP } from './friends.js';
 
 const $ = id => document.getElementById(id), body = document.body, el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; };
 const fmt = n => Math.round(n).toLocaleString('pt-BR');
+const HAIR = [{ t: 'Curto', v: 'curto' }, { t: 'Longo', v: 'longo' }, { t: 'Cacheado', v: 'cacheado' }, { t: 'Black', v: 'black' }, { t: 'Rabo', v: 'rabo' }];
 let save = {}; try { save = JSON.parse(localStorage.getItem('surf') || '{}'); } catch { }
-const look = { ...DEFAULT, ...save.look }, best = save.best || {}; let spot = SPOTS.find(s => s.id === save.spot) || SPOTS[0], nick = cleanName(save.nick);
-const store = () => { try { localStorage.setItem('surf', JSON.stringify({ look, best, spot: spot.id, sound: sound.on, nick })); } catch { } };
+const preset = k => cleanLook({ ...DEFAULT, ...CREW[k].look, who: k }), same = (a, b) => Object.keys(b).every(k => a[k] === b[k]);
+const look = cleanLook(save.looks && !save.looks[save.look?.who] && Object.hasOwn(CREW, save.look?.who) ? preset(save.look.who) : save.look), looks = {}, best = save.best || {}; let spot = SPOTS.find(s => s.id === save.spot) || SPOTS[0], nick = cleanName(save.nick);
+for (const k in CREW) if (save.looks?.[k]) looks[k] = cleanLook({ ...save.looks[k], who: k }); // cada personagem guarda só o que a pessoa mudou nele
+const keep = () => { if (same(look, preset(look.who))) delete looks[look.who]; else looks[look.who] = { ...look }; };
+const store = () => { try { localStorage.setItem('surf', JSON.stringify({ look, looks, best, spot: spot.id, sound: sound.on, nick })); } catch { } };
 
 const renderer = new THREE.WebGLRenderer({ canvas: $('c'), antialias: true, powerPreference: 'high-performance' });
 renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.08;
 const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(55, 1, .15, 1500);
-const world = buildScene(scene), surfer = new Surfer(scene), spray = new Spray(scene, input.touch ? 800 : 1500), trail = new Trail(scene), ride = new Ride();
+const world = buildScene(scene), surfer = new Surfer(scene), spray = new Spray(scene, input.touch ? 1700 : 3000), trail = new Trail(scene), ride = new Ride();
 
 // ---------- qualidade automática: começa leve e só sobe se a máquina der conta ----------
 const forPixels = n => Math.sqrt(n / Math.max(1, innerWidth * innerHeight)), dpr = devicePixelRatio || 1;
@@ -49,22 +54,23 @@ const mirror = () => spot.dir === 'dir';
 const say = (t, s = '', big) => { if (!playing) return; msg.replaceChildren(el('b', '', t), el('span', '', s)); msg.classList.toggle('big', !!big); msg.classList.remove('go'); void msg.offsetWidth; msg.classList.add('go'); };
 
 const frontOf = l => (l.stance === 'goofy') === (spot.dir === 'esq') ? 1 : -1; // de frente ou de costas para a onda
-function applyLook() { surfer.setLook(look); surfer.front = frontOf(look); store(); room.sendLook(look); }
+function applyLook() { keep(); ride.bd = BOARDS[look.board]; body.classList.toggle('nose', !!ride.bd.nose); surfer.setLook(look); surfer.front = frontOf(look); store(); room.sendLook(look); }
 function setSpot(s) {
   spot = s; world.setSpot(s); ride.hollow = s.wave.hollow > .5; ride.reset(); trail.clear(); camInit = true; flash = .5;
-  $('c').style.transform = mirror() ? 'scaleX(-1)' : ''; body.classList.toggle('direita', mirror()); applyLook(); frameMenu();
+  $('c').style.transform = mirror() ? 'scaleX(-1)' : ''; MIRROR.value = mirror() ? 1 : 0; body.classList.toggle('direita', mirror()); applyLook(); frameMenu();
 }
 
 const friends = new Map(), feed = new Map(), room = new Room({
   change: () => galera(), go: fresh => enterHeat(fresh), end: rank => showEnd(rank), state: (id, d) => friends.get(id)?.push(d),
-  trick: (id, name, pts) => { const f = friends.get(id); if (!f || !heat) return; feed.set(id, { x: `${name} +${fmt(pts)}`, t: performance.now() + 1600 }); if (f.surfer.group.visible) spray.burst(f.s.pos, 45, 2.6, { x: -5, y: 4.5, z: 0 }); },
+  trick: (id, name, pts) => { const f = friends.get(id); if (!f || !heat) return; feed.set(id, { x: `${name} +${fmt(pts)}`, t: performance.now() + 1600 }); if (f.surfer.group.visible) spray.blast(f.s.pos, Math.min(1, .2 + pts / 900), { x: -5, z: 0 }, quality * .6); },
   fps: () => fpsNow, joined: name => { if (!playing) status(`${name} entrou na sala.`); }, lost: code => comeBack(code),
   closed: text => { if (heat) menu(); body.classList.remove('ended'); if (text) { showTab('galera'); status(text); } },
 }, l => cleanLook(l));
 
+const closeUp = () => tab === 'surfista' || tab === 'prancha';
 const auto = { steer: 0, brake: false };
 function pilot(r) { // demonstração na tela inicial
-  const goal = tab === 'surfista' ? 12.2 : 12 + Math.sin(time * 1.15) * 1.25, w = Math.max(-.95, Math.min(.95, (goal - r.q) * .75 + .14));
+  const goal = closeUp() ? 12.2 : 12 + Math.sin(time * 1.15) * 1.25, w = Math.max(-.95, Math.min(.95, (goal - r.q) * .75 + .14));
   auto.steer = Math.max(-1, Math.min(1, (w - r.th) * 2)); auto.brake = r.u > 15; return auto;
 }
 
@@ -81,7 +87,7 @@ function flyPoints(pts) { // o valor sai do nome da manobra e voa até o placar
   f.animate([{ transform: `translate(${x0}px,${y0}px) scale(.7)`, opacity: 0 }, { transform: `translate(${x0}px,${y0 + 6}px) scale(1.15)`, opacity: 1, offset: .22 }, { transform: `translate(${x0}px,${y0 + 6}px) scale(1)`, opacity: 1, offset: .42, easing: 'cubic-bezier(.5,0,.8,.5)' }, { transform: `translate(${x1}px,${y1}px) scale(.6)`, opacity: .3 }], { duration: 820 }).onfinish = () => { f.remove(); pop(); };
 }
 const CALLS = {
-  strong: ['Que pressão!', 'Moeu o lip!', 'Jogou água pra todo lado!', 'Surf de gente grande!'], air: ['Tá voando!', 'Decolou!', 'Aterrissou limpo!'], tube: ['Saiu seco!', 'Tubaço!', 'Visão de dentro!'], sup: ['Já era, esquece!', 'É um pássaro? É um avião?', 'Voou de verdade!'], club: ['Rodou no lip!', 'Batida rodando, tá irado!'], grab: ['Que grab!', 'Segurou bonito!', 'Mão na borda, estilo puro!'], float: ['Por cima de tudo!', 'Passou voando no lip!'], round: ['Linha clássica!', 'Desenhou bonito!'],
+  strong: ['Que pressão!', 'Moeu o lip!', 'Jogou água pra todo lado!', 'Surf de gente grande!'], air: ['Tá voando!', 'Decolou!', 'Aterrissou limpo!'], tube: ['Saiu seco!', 'Tubaço!', 'Visão de dentro!'], sup: ['Já era, esquece!', 'É um pássaro? É um avião?', 'Voou de verdade!'], club: ['Rodou no lip!', 'Batida rodando, tá irado!'], grab: ['Que grab!', 'Segurou bonito!', 'Mão na borda, estilo puro!'], float: ['Por cima de tudo!', 'Passou voando no lip!'], round: ['Linha clássica!', 'Desenhou bonito!'], nose: ['Classe pura!', 'Dançou até o bico!'],
   streak: { 3: 'Tá quebrando!', 5: 'Destruindo a onda!', 7: 'Ninguém segura!', 10: 'Surf de outro planeta!' },
 };
 function trick(t, r) {
@@ -89,7 +95,7 @@ function trick(t, r) {
   const pts = Math.max(10, Math.round(t.pts / (1 + rep * .5) * mult() / 10) * 10); addScore(pts);
   say(t.name, combo.length > 1 ? multTxt() : '', t.strong); flyPoints(pts);
   const st = CALLS.streak[combo.length];
-  if (st) hype(st); else if (/Superman/.test(t.name)) hype(pick(CALLS.sup)); else if (/Indy|Método|Double/.test(t.name)) hype(pick(CALLS.grab)); else if (t.name === '360') hype(pick(CALLS.club)); else if (/^Aéreo/.test(t.name)) hype(pick(CALLS.air)); else if (t.name === 'Floater') hype(pick(CALLS.float)); else if (t.name === 'Tubo') hype(pick(CALLS.tube)); else if (/roundhouse/.test(t.name)) hype(pick(CALLS.round)); else if (t.strong) hype(pick(CALLS.strong));
+  if (st) hype(st); else if (/Superman/.test(t.name)) hype(pick(CALLS.sup)); else if (/Indy|Método|Double/.test(t.name)) hype(pick(CALLS.grab)); else if (t.name === '360') hype(pick(CALLS.club)); else if (/^Aéreo/.test(t.name)) hype(pick(CALLS.air)); else if (t.name === 'Floater') hype(pick(CALLS.float)); else if (t.name === 'Tubo') hype(pick(CALLS.tube)); else if (/^Hang/.test(t.name)) hype(pick(CALLS.nose)); else if (/roundhouse/.test(t.name)) hype(pick(CALLS.round)); else if (t.strong) hype(pick(CALLS.strong));
 }
 function milestones() { // comemora marcas redondas e recorde
   const old = best[spot.id] || 0; if (!beat && old > 0 && score > old) { beat = true; hype('Sua melhor sessão nesse pico!'); return; }
@@ -106,7 +112,7 @@ function onEvent(e, r) {
   if (e === 'bottom') { spray.burst(r.pos, Math.round(14 + 26 * r.bt), 1.6, { x: -5, y: 1.6, z: 3 }); splash(.3 + r.bt * .3); }
   if (e === 'trick') {
     const t = r.trick; if (playing && (!heat || (!warming() && !room.over))) { trick(t, r); if (heat) room.sendTrick(t.name, t.pts); }
-    if (/Batida|Snap|Rasgada|Cutback|^360/.test(t.name)) { spray.burst(tmp.copy(r.pos).addScaledVector(r.fwd, -.6), Math.round(30 + 90 * t.power), 2.2 + 2.4 * t.power, { x: -5 - r.fwd.x * 2, y: 3.6 + 2.5 * t.power, z: -r.fwd.z * 3 }); splash(.5 + t.power * .5); shake = Math.max(shake, .12 + t.power * .2); }
+    if (/Batida|Snap|Rasgada|Cutback|^360/.test(t.name)) { spray.blast(tmp.copy(r.pos).addScaledVector(r.fwd, -.6), Math.min(1.15, t.power * r.bd.water), { x: -4.5 - r.fwd.x * 2.5, z: -r.fwd.z * 3 }, quality); splash(.45 + t.power * .55); shake = Math.max(shake, .08 + t.power * .3); }
   }
   if (e === 'fall') { spray.burst(r.pos, 90, 4, { x: -4, y: 4, z: 1 }); shake = .6; splash(1); say('Vaca!', pick(REASON[r.why])); combo = []; saveBest(); }
 }
@@ -127,11 +133,9 @@ function tick(dt, inp) {
   shared.uSurfer.value.set(r.pos.x, r.pos.y, r.pos.z, r.state === 'surf' ? 1 : 0);
   trail.update(dt, vb, r.state === 'surf' ? { u: r.u - Math.cos(r.th) * .7, q: r.q - Math.sin(r.th) * .7 / r.f.len, w: .1 + Math.abs(r.turn) * .14 + r.slide * .1 } : null);
   if (r.state === 'surf') {
-    const p = tmp.copy(r.pos).addScaledVector(r.fwd, -.7), t = Math.min(1.8, Math.abs(r.turn) + r.slide * 1.3), side = Math.sign(r.turn), sp = r.v / 12;
-    for (let n = spray.rate('rail', 220 * Math.max(0, t - .12) * sp * quality, dt); n-- > 0;) {
-      const m = Math.random(), k = -side * t * 6.5 * m;
-      spray.emit(p.x, p.y + .1, p.z, -r.fwd.x * 2 - 3 + surfer.R.x * k, 1 + m * 3.6 * t * sp - r.fwd.y * 2 + r.up.y, r.up.z * 2.2 * t + surfer.R.z * k + (Math.random() - .5), .06 + m * m * (.3 + r.slide * .35), .3 + m * (.5 + r.slide * .4), .65, 1.7, 8);
-    }
+    // força da curva: borda cravada × velocidade, com o embalo da cavada somando na manobra de cima
+    const sp = Math.max(.35, (r.v - 3) / 9), edge = Math.max(0, Math.abs(r.turn) - .15) + r.slide * 1.5, force = Math.min(3, edge * sp * (1 + .45 * r.bt) * r.bd.water);
+    spray.carve(r.pos, r.fwd, surfer.R, r.up, r.turn, force, dt, quality);
   }
   if (r.state === 'float' && !r.drop) for (let n = spray.rate('float', 70 * quality, dt); n-- > 0;) spray.emit(r.pos.x - .7, r.pos.y + .05, r.pos.z + (Math.random() - .5) * .5, -5, 1 + Math.random() * 2, (Math.random() - .3) * 3, .1 + Math.random() * .3, .6, .7, 1.8, 8);
   spray.ambient(dt, quality); spray.update(dt); camera(dt); mix(r, !playing);
@@ -146,8 +150,8 @@ function frameMenu() {
 function camera(dt) {
   const r = ride, narrow = Math.max(0, 1 - cam.aspect); let kp = 5.5, kl = 8, fov;
   if (!playing) {
-    orbit += dt * .22; const close = tab === 'surfista', a = Math.sin(orbit) * (close ? .75 : .2) + (close ? .1 : -.82), d = (close ? 4 : 8) * (1 + narrow * .5);
-    want.set(r.pos.x + Math.sin(a) * d, Math.max(1.1, r.pos.y + (close ? 1 : 1.7)), r.pos.z + Math.cos(a) * d); wl.copy(r.pos); wl.y += .75; kp = kl = 4; fov = 42;
+    orbit += dt * .22; const close = closeUp(), deck = tab === 'prancha', a = Math.sin(orbit) * (deck ? .45 : close ? .75 : .2) + (close ? .1 : -.82), d = (deck ? 4.6 : close ? 4 : 8) * (1 + narrow * (deck ? 1.2 : .5));
+    want.set(r.pos.x + Math.sin(a) * d, Math.max(1.1, r.pos.y + (deck ? 2.4 : close ? 1 : 1.7)), r.pos.z + Math.cos(a) * d); wl.copy(r.pos); wl.y += deck ? .45 : .75; kp = kl = 4; fov = 42;
   } else {
     const inT = r.inTube && r.tube > .25, was = tubeCam > .5;
     tubeCam += ((inT ? 1 : 0) - tubeCam) * (1 - Math.exp(-dt * (inT ? 3.2 : 4.5))); if (tubeCam > .5 !== was) flash = Math.max(flash, .45);
@@ -168,7 +172,7 @@ function hud() {
   $('kmh').textContent = Math.round(ride.v * 3.6); $('rhythm').style.transform = `scaleX(${ride.rhythm.toFixed(3)})`; shown = score - shown < 1 ? score : shown + (score - shown) * .13; $('score').textContent = fmt(shown); $('left').style.transform = `scaleX(${combo.length ? Math.max(0, comboT / COMBO).toFixed(3) : 0})`;
   $('tube').classList.toggle('show', ride.inTube && ride.tube > .3); $('tube').classList.toggle('risk', ride.hang > .08); $('tubeT').textContent = ride.tube.toFixed(1).replace('.', ',');
   const txt = combo.length > 1 ? combo.slice(-4).join(' + ') + '  ' + multTxt() : ''; if ($('combo').textContent !== txt) $('combo').textContent = txt;
-  const gl = ride.state === 'air' ? 'Grab' : '360'; if ($('bGrab').textContent !== gl) { $('bGrab').textContent = gl; $('bDown').textContent = gl === 'Grab' ? 'Método' : 'Atrasar'; }
+  const gl = ride.state === 'air' ? 'Grab' : '360'; if ($('bGrab').dataset.k !== gl + look.board) { $('bGrab').dataset.k = gl + look.board; $('bGrab').textContent = gl === '360' && ride.bd.nose ? 'Bico' : gl; $('bDown').textContent = gl === 'Grab' ? 'Método' : 'Atrasar'; }
   $('flash').style.opacity = flash;
 }
 
@@ -183,6 +187,7 @@ const GUIDE = [
   ['Atrasar pra entubar', 'Segura [↓]', 'Segura [Atrasar]', 'Freia a prancha e espera o lip te cobrir.'],
   ['Batida, rasgada e cutback', 'Curva forte com [←] [→]', 'Curva forte com o polegar', 'Saem sozinhas, sem botão.'],
   ['360', 'Um toque no [↑]', 'Um toque no [360]', 'Tem que ser na hora, já pertinho do lip.'],
+  ['Hang Ten (só no longboard)', 'Na parede, segura [↑]', 'Na parede, segura [Bico]', 'Anda até o bico. Quanto mais tempo lá, mais vale. No long, um toque no mesmo botão faz o 360.'],
   ['Floater', 'Só a direção', 'Só a direção', 'Chega no lip na diagonal, sem virar forte.'],
   ['Aéreo', 'Só a direção', 'Só a direção', 'Sobe reto pro lip com bastante velocidade.'],
   ['Girar no aéreo', 'No ar, [←] ou [→]', 'No ar, arrasta o polegar', 'Solta a tempo de pousar reto.'],
@@ -210,11 +215,22 @@ function spots() {
   }));
 }
 function editor() {
-  const row = (label, items, get, set) => { const r = el('div', 'row'), g = el('div', 'opts'); r.append(el('span', '', label)); items.forEach((it, i) => { const b = el('button', it.c != null ? 'sw' : 'seg', it.t); if (it.c != null) { b.style.background = it.c || ''; if (!it.c) b.classList.add('none'); b.setAttribute('aria-label', `${label} ${it.c ? 'cor ' + (i + 1) : 'sem'}`); } b.setAttribute('aria-pressed', get() === (it.v ?? i)); b.onclick = () => { set(it.v ?? i); applyLook(); g.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === b)); }; g.append(b); }); r.append(g); return r; };
-  const key = (k, label, items) => row(label, items, () => look[k], v => look[k] = v), sw = k => LOOKS[k].map(c => ({ c }));
+  const row = (label, items, get, set) => { const r = el('div', 'row'), g = el('div', 'opts'); r.append(el('span', '', label)); items.forEach((it, i) => { const b = el('button', it.c != null ? 'sw' : 'seg', it.t); b.dataset.v = it.v ?? i; if (it.c != null) { b.style.background = it.c || ''; if (!it.c) b.classList.add('none'); b.setAttribute('aria-label', `${label} ${it.c ? 'cor ' + (i + 1) : 'sem'}`); } b.setAttribute('aria-pressed', get() === (it.v ?? i)); b.onclick = () => { set(it.v ?? i); applyLook(); g.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === b)); }; g.append(b); }); r.append(g); return r; };
+  const key = (k, label, items) => row(label, items, () => look[k], v => look[k] = v), sw = k => LOOKS[k].map((c, v) => ({ c, v }));
+  const people = (label, ks) => row(label, ks.map(v => ({ t: CREW[v].name, v })), () => look.who, v => { keep(); Object.assign(look, looks[v] || preset(v)); editor(); $('editor').querySelector(`[data-v=${v}]`).focus(); });
   $('editor').replaceChildren(
-    key('stance', 'Base', [{ t: 'Regular', v: 'regular' }, { t: 'Goofy', v: 'goofy' }]), key('skin', 'Pele', sw('skin')), key('hairStyle', 'Cabelo', [{ t: 'Curto', v: 'curto' }, { t: 'Longo', v: 'longo' }]), key('hair', 'Cor do cabelo', sw('hair')),
-    key('shorts', 'Bermuda', sw('shorts')), key('top', 'Lycra', sw('top')), key('art', 'Prancha', ['Faixas', 'Diagonal', 'Sol', 'Xadrez'].map(t => ({ t }))), key('boardA', 'Cor da prancha', sw('boardA')), key('boardB', 'Cor do desenho', sw('boardB')));
+    people('Tropa', Object.keys(CREW).slice(0, 5)), people('Monta o teu', ['homem', 'mulher']), key('height', 'Altura', ['Baixo', 'Médio', 'Alto'].map((t, v) => ({ t: look.body === 'f' ? ['Baixa', 'Média', 'Alta'][v] : t }))),
+    key('stance', 'Base', [{ t: 'Regular', v: 'regular' }, { t: 'Goofy', v: 'goofy' }]), key('skin', 'Pele', sw('skin')), key('hairStyle', 'Cabelo', HAIR), key('hair', 'Cor do cabelo', sw('hair')),
+    key('tat', 'Tatuagem', ['Sem', 'Tribal', 'Blackwork'].map((t, v) => ({ t, v }))), key('shorts', 'Bermuda', sw('shorts')), key('top', 'Lycra', sw('top').filter(x => x.c || look.body !== 'f')));
+  $('boards').replaceChildren(...Object.entries(BOARDS).map(([k, b]) => {
+    const x = el('button', 'spot'), bars = el('div', 'bars'); x.setAttribute('aria-pressed', k === look.board); x.append(el('strong', '', b.name), el('span', '', b.size), el('em', '', b.about));
+    BARS.forEach((n, i) => { const r = el('div', '', n), t = el('u'); t.style.setProperty('--n', b.bars[i]); r.setAttribute('aria-label', `${n}: ${b.bars[i]} de 5`); r.append(t); bars.append(r); }); x.append(bars);
+    x.onclick = () => { look.board = k; applyLook(); $('boards').querySelectorAll('button').forEach(y => y.setAttribute('aria-pressed', y === x)); }; return x;
+  }));
+  const shp = home => Object.entries(SHAPERS).filter(([k, s]) => k && !!s.home === home).map(([v, s]) => ({ t: s.name, v }));
+  const rows = [row('Da casa', shp(true), () => look.shaper, v => look.shaper = v), row('Famosos', shp(false), () => look.shaper, v => look.shaper = v), row('Outra', [{ t: 'Sem logo', v: '' }], () => look.shaper, v => look.shaper = v)];
+  for (const r of rows) r.addEventListener('click', () => rows.forEach(o => o !== r && o.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === look.shaper))));
+  $('shapers').replaceChildren(...rows, key('art', 'Desenho', [{ t: 'Lisa', v: 4 }, ...['Faixas', 'Diagonal', 'Sol', 'Xadrez'].map((t, v) => ({ t, v }))]), key('boardA', 'Cor da prancha', sw('boardA')), key('boardB', 'Cor do desenho', sw('boardB')));
 }
 function showTab(t) { tab = t; picking = false; body.classList.toggle('multi', t === 'galera'); document.querySelectorAll('[data-tab]').forEach(x => x.setAttribute('aria-selected', x.dataset.tab === t)); document.querySelectorAll('.panel').forEach(p => p.hidden = p.id !== 'p-' + t); }
 document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => showTab(b.dataset.tab));
@@ -224,7 +240,10 @@ const warming = () => heat && room.left > room.dur, clock = s => Math.floor(s / 
 function cleanLook(l) { // visual que vem de outra pessoa: só aceita o que existe no editor
   const o = { ...DEFAULT }; if (!l || typeof l !== 'object') return o;
   for (const k of ['skin', 'hair', 'shorts', 'top', 'boardA', 'boardB']) if (Number.isInteger(l[k]) && LOOKS[k][l[k]] != null) o[k] = l[k];
-  if ([0, 1, 2, 3].includes(l.art)) o.art = l.art; if (l.stance === 'goofy') o.stance = 'goofy'; if (l.hairStyle === 'longo') o.hairStyle = 'longo'; return o;
+  const has = (t, k) => typeof k === 'string' && Object.hasOwn(t, k);
+  if (has(CREW, l.who)) o.who = l.who; if (has(BOARDS, l.board)) o.board = l.board; if (has(SHAPERS, l.shaper)) o.shaper = l.shaper; if (l.body === 'f') o.body = 'f'; if ([0, 1, 2].includes(l.height)) o.height = l.height; o.tat = [0, 1, 2].includes(l.tat) ? l.tat : CREW[o.who].look.tat || 0;
+  if (HAIR.some(h => h.v === l.hairStyle)) o.hairStyle = l.hairStyle; if (o.body === 'f' && !o.top) o.top = 1;
+  if ([0, 1, 2, 3, 4].includes(l.art)) o.art = l.art; if (l.stance === 'goofy') o.stance = 'goofy'; return o;
 }
 function enterHeat(fresh) {
   const s = SPOTS.find(x => x.id === room.spot); if (s && s !== spot) setSpot(s);
@@ -327,7 +346,7 @@ let last = performance.now();
 renderer.setAnimationLoop(now => {
   const ms = Math.max(0, now - last); last = now; frames++; if (window.__hold) return;
   if (!paused) { const dt = Math.min(.034, ms / 1000), mine = playing && (!heat || (!warming() && !room.over)), inp = mine ? readInput(dt) : pilot(ride); if (mine && mirror()) inp.steer *= -1; tick(dt, inp); hud(); adapt(ms); }
-  if (heat && friends.size) { cam.updateMatrixWorld(); for (const p of room.players) { const f = friends.get(p.id); if (f) { f.surfer.front = frontOf(p.look); f.update(Math.min(.05, ms / 1000), ride.pos, cam, mirror(), innerWidth, innerHeight); } } }
+  if (heat && friends.size) { cam.updateMatrixWorld(); for (const p of room.players) { const f = friends.get(p.id); if (f) { f.surfer.front = frontOf(p.look); f.update(Math.min(.05, ms / 1000), ride.pos, cam, mirror(), innerWidth, innerHeight, spray, quality); } } }
   renderer.render(scene, cam);
 });
 galera(); { const c = cleanCode(new URLSearchParams(location.search).get('sala')); if (c.length === 6) { invited = c; showTab('galera'); body.classList.add('invite'); $('inviteC').textContent = c; } }

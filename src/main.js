@@ -101,7 +101,7 @@ function milestones() { // comemora marcas redondas e recorde
   const old = best[spot.id] || 0; if (!beat && old > 0 && score > old) { beat = true; hype('Sua melhor sessão nesse pico!'); return; }
   const next = [2000, 5000, 10000, 20000, 35000, 50000, 75000, 100000][mark]; if (next && score >= next) { mark++; hype(`Passou dos ${next / 1000} mil!`); }
 }
-const REASON = { lip: ['O lip te amassou', 'O lip caiu na cabeça'], foam: ['A espuma te engoliu', 'Ficou pra trás'], spin: ['Voltou torto', 'Faltou completar o giro'] };
+const REASON = { lip: ['O lip te amassou', 'O lip caiu na cabeça'], foam: ['A espuma te engoliu', 'Ficou pra trás'], spin: ['Voltou torto', 'Faltou completar o giro'], nose: ['Perdeu o equilíbrio no bico', 'O bico te jogou na água'] };
 function onEvent(e, r) {
   if (e === 'launch') { spray.burst(r.pos, 8, 1.6, { x: -3, y: 2.4, z: -1 }); splash(.35); }
   if (e === 'float') { spray.burst(r.pos, 10, 1.4, { x: -4, y: 2, z: 1 }); splash(.4); }
@@ -179,6 +179,7 @@ function hud() {
   $('kmh').textContent = Math.round(ride.v * 3.6); $('rhythm').style.transform = `scaleX(${ride.rhythm.toFixed(3)})`; shown = score - shown < 1 ? score : shown + (score - shown) * .13; $('score').textContent = fmt(shown); $('left').style.transform = `scaleX(${combo.length ? Math.max(0, comboT / COMBO).toFixed(3) : 0})`;
   $('tube').classList.toggle('show', ride.inTube && ride.tube > .3); $('tube').classList.toggle('risk', ride.hang > .08 || ride.lipT > .04); $('tubeT').textContent = ride.tube.toFixed(1).replace('.', ','); $('tubeM').textContent = '×' + (ride.tubeRate / 120).toFixed(1).replace('.', ',');
   const txt = combo.length > 1 ? combo.slice(-4).join(' + ') + '  ' + multTxt() : ''; if ($('combo').textContent !== txt) $('combo').textContent = txt;
+  const nose = ride.noseT > 0 && ride.state === 'surf'; $('bal').classList.toggle('show', nose); if (nose) { const b = ride.bal * (mirror() ? -1 : 1); $('balM').style.transform = `translateX(${(b * 78).toFixed(1)}px)`; $('bal').classList.toggle('risk', Math.abs(b) > .6); $('balT').textContent = (ride.ten ? 'Hang Ten ' : 'Hang Five ') + ride.noseT.toFixed(1).replace('.', ',') + ' s'; }
   const gl = ride.state === 'air' ? 'Grab' : ride.inTube ? 'Em pé' : '360'; if ($('bGrab').dataset.k !== gl + look.board) { $('bGrab').dataset.k = gl + look.board; $('bGrab').textContent = gl === '360' && ride.bd.nose ? 'Bico' : gl; $('bDown').textContent = gl === 'Grab' ? 'Método' : gl === 'Em pé' ? 'Agachar' : 'Atrasar'; }
   $('flash').style.opacity = flash;
 }
@@ -198,7 +199,7 @@ const GUIDE = [
   ['Rasgada', 'Curva forte no alto da parede', 'Curva forte no alto da parede', 'Vira antes de encostar no lip.'],
   ['Cutback Roundhouse', 'Lá na frente, vira de volta pra espuma e depois vira pro outro lado', 'Lá na frente, vira de volta pra espuma e depois vira pro outro lado', 'Fecha com uma batida na espuma.'],
   ['360', 'Um toque no [↑]', 'Um toque no [360]', 'Tem que ser na hora, já pertinho do lip.'],
-  ['Hang Ten (só no longboard)', 'Na parede, segura [↑]', 'Na parede, segura [Bico]', 'Anda até o bico. Quanto mais tempo lá, mais vale. No long, um toque no mesmo botão faz o 360.'],
+  ['Hang Ten (só no longboard)', 'Na parede, segura [↑]', 'Na parede, segura [Bico]', 'Anda até o bico. Lá, vira pro lado contrário do marcador pra não cair. Solta pra voltar e ganhar os pontos. No long, um toque no mesmo botão faz o 360.'],
   ['Floater', 'Só a direção', 'Só a direção', 'Chega no lip na diagonal, sem virar forte.'],
   ['Aéreo', 'Só a direção', 'Só a direção', 'Sobe reto pro lip com bastante velocidade.'],
   ['Full Rotation e Alley-oop', 'No ar, [←] ou [→]', 'No ar, arrasta o polegar', 'Alley-oop é girando pro lado da espuma. Solta a tempo de pousar reto.'],

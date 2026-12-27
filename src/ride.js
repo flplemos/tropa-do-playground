@@ -13,7 +13,7 @@ export class Ride {
       u: 13, q: 11.2, th: .3, v: 11, turn: 0, state: 'surf', t: 0, tube: 0, inTube: false, crouch: .4, air: 0, snap: true, time: 0, events: [],
       rhythm: 0, rise: 0, ext: .45, last: .45, pose: 0,           // embalo de lip e base
       arc: null, bt: 0, btT: 0, cb: null, slide: 0,            // leitura das manobras
-      stand: false, duck: false, deep: 0, tubeRate: 0, tubePts: 0, tubeDeep: 0, tubeUp: 0, hit: false, lock: false, nosing: false, noseT: 0, grab: 0, grabKind: '', tap: 0, dry: 0, sinceP: 9, sinceB: 9, heldB: false, twiceB: false, held: false, twice: false, press: false, absorb: 0, drop: null, hang: 0, lipT: 0,                  // perigo do lip
+      stand: false, duck: false, deep: 0, tubeRate: 0, tubePts: 0, tubeDeep: 0, tubeUp: 0, hit: false, lock: false, nosing: false, noseT: 0, noseP: 0, ten: false, bal: 0, balV: 0, grab: 0, grabKind: '', tap: 0, dry: 0, sinceP: 9, sinceB: 9, heldB: false, twiceB: false, held: false, twice: false, press: false, absorb: 0, drop: null, hang: 0, lipT: 0,                  // perigo do lip
     }); this.tilt = 0; this.lift.set(0, 0, 0); this.place();
   }
   place() { frame(this.u, this.q, this.f); this.pos.copy(this.f.pos); this.setDir(this.th, this.f.normal); }
@@ -29,7 +29,7 @@ export class Ride {
     // o mesmo no outro botão, mas os dois toques têm que ser no ar: na onda ele só atrasa
     this.sinceB += dt; if (inp.brake && !this.heldB) { const fly = this.state === 'air'; this.twiceB = fly && this.sinceB < .38; this.sinceB = fly ? 0 : 9; } else if (!inp.brake) this.twiceB = false; this.heldB = !!inp.brake;
     if (this.state !== 'surf' || !this.inTube) this.stand = this.duck = false;
-    if (this.state !== 'surf') { this.nosing = false; this.noseT = 0; }
+    if (this.state !== 'surf') { this.nosing = this.ten = false; this.noseT = this.noseP = this.bal = 0; }
     if (this.state === 'surf') this.surf(dt, inp, vb);
     else if (this.state === 'air') this.fly(dt, inp, vb);
     else if (this.state === 'float') this.float(dt, vb);
@@ -72,9 +72,10 @@ export class Ride {
 
   surf(dt, inp, vb) {
     const f = frame(this.u, this.q, this.f), slope = Math.sqrt(Math.max(0, 1 - f.normal.y * f.normal.y)), prevTh = this.th, bd = this.bd;
-    this.turn += (inp.steer - this.turn) * (1 - Math.exp(-dt * 8 * bd.resp)); this.walk(dt, inp);
+    this.walk(dt, inp); if (this.state !== 'surf') return; const steer = inp.steer * (1 - .88 * this.noseP); // no bico a direção vira equilíbrio
+    this.turn += (steer - this.turn) * (1 - Math.exp(-dt * 8 * bd.resp));
     this.th = wrap(this.th + this.turn * bd.turn * (this.nosing ? .6 : 1) * (2.9 - Math.min(1, this.v / 40)) * (this.turn > 0 && this.pos.y > H * .4 ? 1 + .4 * this.bt : 1) * dt); // cavada boa dá mais estalo lá em cima
-    if (Math.abs(inp.steer) < .1) { // sem comando, a prancha se alinha sozinha
+    if (Math.abs(steer) < .13) { // sem comando, a prancha se alinha sozinha
       const goal = this.q > 13 ? -.35 : this.q < (this.inTube ? 12.35 : 10.6) ? .55 : .16;
       this.th = wrap(this.th + wrap(goal - this.th) * 1.5 * dt);
     }
@@ -130,11 +131,23 @@ export class Ride {
     if (this.u < -12.5 || (this.u < -.5 && this.pos.z > this.a.z - .45)) this.fall('foam');
   }
 
-  // longboard: segurando o botão na parede, caminha até o bico; vale mais quanto mais tempo ficar lá
+  // longboard: segurando o botão na parede, anda até o bico passo a passo. Lá na ponta o corpo quer cair para a frente
+  // ou para trás, e quem segura é a direção: ← joga o peso para trás, → para a frente. Quanto mais tempo, mais difícil.
   walk(dt, inp) {
-    const on = !!this.bd.nose && this.held && this.dry > .25 && !this.tap && !this.inTube && !inp.brake && Math.abs(this.turn) < .6 && this.u < 40;
-    if (on) this.noseT += dt; else if (this.noseT) { if (this.noseT > .8) this.award(this.noseT > 1.9 ? 'Hang Ten' : 'Hang Five', 110 + 110 * Math.min(this.noseT, 4)); this.noseT = 0; }
-    this.nosing = on;
+    const on = !!this.bd.nose && this.held && this.dry > .25 && !this.tap && !this.inTube && !inp.brake && (this.noseP > .3 || Math.abs(this.turn) < .6) && this.u < 40;
+    this.noseP = clamp(this.noseP + (on ? dt / WALK : -dt / WALK * 1.4), 0, 1); this.nosing = on;
+    if (on && this.noseP >= 1) {
+      if (!this.noseT) { this.bal = (Math.random() < .5 ? -1 : 1) * .12; this.balV = 0; }
+      this.noseT += dt; this.ten = this.noseT > 1.5;                       // primeiro um pé na ponta (Five), depois os dois (Ten)
+      const T = this.time, hard = Math.min(2.6, this.noseT / 7), wave = Math.sin(T * 1.9) + Math.sin(T * 3.1 + 1.3) * .8 + Math.sin(T * .8 + 4) * .7;
+      this.balV += (this.bal * (3 + 4 * hard) + wave * (.55 + .9 * hard) + inp.steer * 7.5 - this.balV * 1.5) * dt; this.bal += this.balV * dt;
+      if (Math.abs(this.bal) > 1) this.fall('nose');
+      return;
+    }
+    if (this.noseT) { // voltou do bico em pé: ganha os pontos
+      if (this.noseT > .7) this.award(this.ten ? 'Hang Ten' : 'Hang Five', 130 + 150 * Math.min(this.noseT, 8) + (this.ten ? 170 : 0)); this.noseT = 0; this.ten = false;
+    }
+    this.bal *= Math.exp(-dt * 5); this.balV = 0;
   }
 
   lipHits(dt) {
@@ -308,4 +321,4 @@ export class Ride {
   }
   fall(why) { Object.assign(this, { state: 'fall', why, t: 0, inTube: false, hit: false, tube: 0, tubePts: 0, tubeDeep: 0, tubeUp: 0, tubeRate: 0, deep: 0, air: 0, grab: 0, absorb: 0, slide: 0, arc: null, hang: 0 }); this.events.push('fall'); }
 }
-const _X = new THREE.Vector3(1, 0, 0), _Y = new THREE.Vector3(0, 1, 0), _u = new THREE.Vector3(), _n = new THREE.Vector3(), _t = new THREE.Vector3(), _p = new THREE.Vector3(), _g = newFrame(), PIV = .55; // PIV: do meio da prancha até o pé de trás
+const _X = new THREE.Vector3(1, 0, 0), _Y = new THREE.Vector3(0, 1, 0), _u = new THREE.Vector3(), _n = new THREE.Vector3(), _t = new THREE.Vector3(), _p = new THREE.Vector3(), _g = newFrame(), PIV = .55, WALK = 1.7; // PIV: do meio da prancha até o pé de trás

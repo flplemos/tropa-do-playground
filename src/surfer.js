@@ -205,7 +205,7 @@ export class Surfer {
     this.body = new THREE.SkinnedMesh(new THREE.BufferGeometry(), skinM); this.body.frustumCulled = false; this.body.bindMode = 'detached';
     this.skel = new THREE.Skeleton(this.bones, inv); this.body.bind(this.skel, new THREE.Matrix4()); g.add(this.body);
     this.crouch = .4; this.lean = 0; this.tube = 0; this.slide = 0; this.t = 0; this.q = new THREE.Quaternion(); this.qT = new THREE.Quaternion(); this.F = V(1); this.U = V(0, 1); this.R = V(0, 0, 1);
-    this.vel = V(); this.pp = null; this.sw = V(); this.swv = V(); this.lag = V(); this.jp = Object.fromEntries(DOLL.map(n => [n, V()])); this.rag = null; this.nose = this.st = this.hk = this.tw = this.twv = 0; this.size = 1; this.bs = S; this.front = 1; this.mid = V(); this.chestQ = new THREE.Quaternion(); this.hand = [V(.3, -.1, .26), V(.24, -.14, .28)]; this.setLook(DEFAULT);
+    this.vel = V(); this.pp = null; this.sw = V(); this.swv = V(); this.lag = V(); this.jp = Object.fromEntries(DOLL.map(n => [n, V()])); this.rag = null; this.nose = this.tenP = this.st = this.hk = this.tw = this.twv = 0; this.size = 1; this.bs = S; this.front = 1; this.mid = V(); this.chestQ = new THREE.Quaternion(); this.hand = [V(.3, -.1, .26), V(.24, -.14, .28)]; this.setLook(DEFAULT);
   }
   setLook(l) {
     const u = this.un, set = (k, c) => u[k].value.set(c);
@@ -259,14 +259,22 @@ export class Surfer {
     // pés: o de trás em cima das quilhas, o da frente logo depois do meio
     const kind = s.grabKind, pig = sg < 0 ? tb * (1 - st) : 0, // tubo de backside: agacha e segura a borda
        met = kind === 'Método' ? s.grab : 0, sup = kind === 'Superman' ? s.grab : 0, fF = at(.27, .115, .02 * sg), fB = at(-.47, .125, .02 * sg), B = this.bs, hk = this.size, wide = this.bd.wid / .243, bob = Math.sin(T * 5.1) * .008 + Math.sin(T * 2.7) * .01 + wet * Math.sin(T * 11 + Math.sin(T * 3.1) * 2) * .005, fr = 1 - sup;
-    this.nose += ((s.nosing ? 1 : 0) - this.nose) * (1 - Math.exp(-dt * 4)); const ns = this.nose; // longboard: anda até o bico
-    if (ns > .01) { const step = Math.sin(Math.PI * ns) * .08; fF.lerp(at(1.42, .235, .02 * sg), ns).addScaledVector(BU, step); fB.lerp(at(1.12, .175, .02 * sg), ns); }
+    if (s.snap) this.nose = this.tenP = 0; this.nose = THREE.MathUtils.clamp(this.nose + (s.nosing ? dt / 1.7 : -dt / 1.2), 0, 1); this.tenP += ((s.ten ? 1 : 0) - this.tenP) * (1 - Math.exp(-dt * 6));
+    const ns = this.nose, nb = (s.bal || 0) * ns, tip = THREE.MathUtils.smoothstep(ns, .8, 1), go = Math.sin(Math.PI * ns), stp = Math.sin(ns * Math.PI * 4) * go; // longboard: anda até o bico
+    if (ns > 0) { // passada cruzada: um pé por vez sai do deck, passa pela frente do outro e pisa
+      const E = THREE.MathUtils.smoothstep, run = (path, foot, cross) => {
+        let x = path[0][1], up = 0, z = 0; for (let i = 1; i < path.length; i++) { const [a, x1] = path[i], b = path[i][2], k = E(ns, a, b); x += (x1 - path[i - 1][1]) * k; const l = Math.sin(Math.PI * k); up += l; z += l * cross; }
+        foot.copy(at(x, .115 + .14 * Math.pow(Math.max(0, x) / 1.45, 2) + up * .16, .02 * sg - sg * z)); // sg * z: desvia para o lado dos dedos para não bater na outra perna
+      };
+      run([[0, -.47], [0, .5, .25], [.5, 1.16, .75]], fB, .13); run([[0, .27], [.25, .86, .5], [.75, 1.47, 1]], fF, .04);
+      if (this.tenP > .01) fB.lerp(at(1.45, .255, .13 * sg), this.tenP).addScaledVector(BU, Math.sin(Math.PI * this.tenP) * .06); // Hang Ten: o outro pé também vai para a ponta
+    }
     const pel = V().copy(fF).lerp(fB, .5).addScaledVector(U, (.70 - cr * .33 - s.grab * (kind === 'Método' || kind === 'Double Grab' ? .2 : .1) - pig * .15 - sl * .07 + st * .05 + bob) * B).addScaledVector(side, (tw * .055 + bat * .03) * B).addScaledVector(toe, st * .09 * B).addScaledVector(toe, (-.07 - cr * .09) * B).addScaledVector(F, -cr * .03);
-    pel.addScaledVector(U, (w.y + s.pose * .05) * B * fr).addScaledVector(F, (w.x * .6 + Math.sin(T * .9) * .018) * B * fr).addScaledVector(side, w.z * .5 * B * fr);
+    pel.addScaledVector(U, (w.y + s.pose * .05 + ns * .05 + go * .07 + Math.abs(stp) * .025) * B * fr).addScaledVector(F, (w.x * .6 + Math.sin(T * .9) * .018 + nb * .13 - tip * .05) * B * fr).addScaledVector(side, w.z * .5 * B * fr);
     if (sup) { pel.lerp(at(-.52, .40, 0), sup); fF.lerp(at(-1.33, .47, .085 * sg), sup); fB.lerp(at(-1.29, .52, -.085 * sg), sup); } // Superman: corpo esticado atrás da prancha
     // tronco aberto para a frente da prancha, girando junto com a curva
     const open = (sg > 0 ? .62 : .82) + tb * .12, cd = mixv(toe, Math.cos(open), F, Math.sin(open), side, tw * .62 + bat * Math.sign(tw || 1) * .45, F, sl * -.12);
-    const tor = mixv(U, 1, toe, .05 + cr * .34 + met * -.95 + ({ Indy: .45, 'Double Grab': .3 }[kind] || 0) * s.grab + pig * .6 - st * .2, F, -st * .12 + .14 + cr * .14 + met * .4 + (kind === 'Double Grab' ? .5 * s.grab : 0), side, tw * .2 + w.z * 1.7, F, w.x * 1.7 + Math.sin(T * 1.3) * .025, toe, -w.y * .9).normalize();
+    const tor = mixv(U, 1, toe, .05 + cr * .34 + met * -.95 + ({ Indy: .45, 'Double Grab': .3 }[kind] || 0) * s.grab + pig * .6 - st * .2, F, -st * .12 + .14 + cr * .14 + met * .4 + (kind === 'Double Grab' ? .5 * s.grab : 0), side, tw * .2 + w.z * 1.7, F, w.x * 1.7 + Math.sin(T * 1.3) * .025, toe, -w.y * .9, F, nb * .8 - tip * .16).normalize();
     if (sup) tor.lerp(mixv(F, 1, U, .12), sup).normalize();
     if (sup) cd.lerp(mixv(U, -1, F, .1), sup * .97); cd.addScaledVector(tor, -cd.dot(tor)).normalize(); const sx = V().crossVectors(cd, tor); // ombro direito
     const hd0 = mixv(toe, .85, F, .45, side, lean * .4 + tw * .14), hU = mixv(U, 1, toe, .1).normalize(); if (sup) { hU.lerp(F, sup * .97).normalize(); hd0.lerp(mixv(U, -1), sup * .97); hd0.addScaledVector(hU, -hd0.dot(hU)).normalize(); }
@@ -292,7 +300,7 @@ export class Surfer {
       const out = m * tw > 0 ? -1 : 1, mv = Math.min(1, Math.abs(tw)) * Math.min(1, .35 + sl); // na curva, a mão de dentro desce para a água e a de fora sobe
       hy0 += out * mv * .13 + bat * .16; hx0 += mv * .03 + bat * .04; hz0 += out * mv * .05; if (st > .01) { hx0 += ((isF ? .33 : .35) - hx0) * st; hy0 += ((isF ? -.12 : -.2) - hy0) * st; hz0 += ((isF ? .2 : .06) - hz0) * st; }
       h.lerp(_x.set(hx0, hy0 + sway, hz0), s.snap ? 1 : 1 - Math.exp(-dt * 6.5));
-      const hand = mixv(sh, 1, sx, m * h.x * B, tor, h.y * B, cd, h.z * B, U, -lg.y * 1.1 * B * fr, F, lg.x * 1.2 * B * fr, side, lg.z * 1.2 * B * fr);
+      const hand = mixv(sh, 1, sx, m * h.x * B, tor, h.y * B, cd, h.z * B, U, (-lg.y * 1.1 + ns * .12 + (isF ? -1 : 1) * nb * .3 + Math.sin(T * 10 + m * 1.5) * Math.min(1, Math.abs(nb) * 1.4) * .11) * B * fr, F, (lg.x * 1.2 + (isF ? .1 : -.1) * ns - nb * .22 + (isF ? 1 : -1) * stp * .16) * B * fr, side, lg.z * 1.2 * B * fr);
       // mão na borda: nos grabs do aéreo e, sozinha, no tubo de costas para a onda (mão de trás na borda de fora)
       const both = kind === 'Double Grab' || sup > 0, hold = Math.max(s.grab * (both || isF === (kind === 'Método') ? 1 : 0), !isF ? pig : 0);
       if (hold > .01) hand.lerp(sup ? at(.16, .09, (isF ? .22 : -.22) * sg * wide) : isF ? at(.02, .09, .235 * sg * wide) : at(-.06, .09, -.235 * sg * wide), hold);
@@ -307,7 +315,7 @@ export class Surfer {
   startWipe(s) {
     const B = this.bs, J = this.jp, F = this.F, why = s.why || 'lip', v = this.vel.clone().clampLength(0, 7), w = V(), R = Math.random;
     if (why === 'lip') { v.multiplyScalar(.4).add(V(0, -1.6, 3.4)); w.set(5.5, 0, 0); } // o lip joga para a frente e para baixo
-    else if (why === 'spin') { v.multiplyScalar(.6).add(V(.8, 1.6, 1)); w.crossVectors(UP, F).multiplyScalar(5.5); } // a borda enterra e ele passa por cima do bico
+    else if (why === 'spin' || why === 'nose') { v.multiplyScalar(.6).add(V(.8, 1.6, 1)); w.crossVectors(UP, F).multiplyScalar(5.5); } // a borda enterra e ele passa por cima do bico
     else { v.multiplyScalar(.3).add(V(-2, 1.8, 2)); w.set(4.5, 0, 2.5); }
     w.y += (R() - .5) * 4; const c = V(); for (const n of CORE) c.addScaledVector(J[n], .25);
     const P = {}; for (const n of DOLL) P[n] = { p: J[n].clone(), o: V(), v: v.clone().add(V().crossVectors(w, V().subVectors(J[n], c))) };

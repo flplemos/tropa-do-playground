@@ -132,6 +132,7 @@ function tick(dt, inp) {
 
   surfer.group.visible = true; surfer.update(dt, r); wipeWater(surfer, dt); r.snap = false;
   shared.uCapC.value.set(surfer.mid.x, surfer.mid.y, surfer.mid.z, 1);
+  tmp.copy(surfer.rag ? surfer.rag.f.normal : r.f.normal).multiplyScalar(.8); tmp.x += .24; tmp.y += .55; shared.uK.value.lerp(tmp.normalize(), camInit ? 1 : 1 - Math.exp(-dt * 9)).normalize(); // luz quase de frente para a parede: a sombra cai inteira logo abaixo da prancha
   trail.update(dt, vb, r.state === 'surf' ? { u: r.u - Math.cos(r.th) * .7, q: r.q - Math.sin(r.th) * .7 / r.f.len, w: .1 + Math.abs(r.turn) * .14 + r.slide * .1 } : null);
   if (r.state === 'surf') {
     // cavada e curva sem pressão deixam só um rastro leve da borda; o leque grande é da manobra de cima com pressão

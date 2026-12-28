@@ -133,6 +133,7 @@ const THK = [[0, .012], [.12, .024], [.45, .034], [.7, .031], [.92, .017], [1, .
 const rocker = t => .15 * Math.pow(Math.max(0, t - .45) / .55, 2.5) + .045 * Math.pow(Math.max(0, .4 - t) / .4, 2);
 const shift = b => (b.len - 1.9) * .3 * S; // prancha comprida: sobra mais para o bico do que para a rabeta
 const BGEO = {};
+const REST_AT = [.02, .2, .5, .78, .95], _wf = newFrame(); // pontos ao longo da prancha que têm que ficar fora da água
 function boardGeometry(b) {
   const nx = 64, nr = 28, pos = [], idx = [], L = b.len * S, up = Math.sqrt(b.len / 1.9);
   for (let i = 0; i <= nx; i++) for (let j = 0; j < nr; j++) {
@@ -161,7 +162,7 @@ export class Surfer {
     const g = this.group = new THREE.Group(); scene.add(g); const C = () => ({ value: new THREE.Color() });
     this.un = { cSkin: C(), cHair: C(), cShorts: C(), cTop: C(), hasTop: { value: 0 }, longH: { value: 0 }, bulk: { value: 0 }, fem: { value: 0 }, tat: { value: 0 }, uLogo: { value: null }, uLogoOn: { value: 0 }, uDim: { value: new THREE.Vector4() }, uKind: { value: new THREE.Vector2() }, uMir: MIRROR, uIn: { value: 0 }, uCap: { value: Array.from({ length: 18 }, () => new THREE.Vector4(0, -99, 0, 0)) }, cA: C(), cB: C(), art: { value: 0 } };
     const patch = (m, decl, code) => { m.onBeforeCompile = sh => {
-      Object.assign(sh.uniforms, this.un); for (const k of ['tN', 'uTime', 'uSun', 'uHor', 'uMid', 'uZen', 'uGlow', 'uDeep', 'uBody', 'uThin']) sh.uniforms[k] = shared[k];
+      Object.assign(sh.uniforms, this.un); for (const k of ['tN', 'uK', 'uTime', 'uSun', 'uHor', 'uMid', 'uZen', 'uGlow', 'uDeep', 'uBody', 'uThin']) sh.uniforms[k] = shared[k];
       sh.vertexShader = 'varying vec3 vB; varying float vN;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vB=position; vN=normal.y;');
       sh.fragmentShader = 'varying vec3 vB; varying float vN;\n' + aaGLSL + decl + '\n' + sh.fragmentShader.replace('#include <common>', '#include <common>\n' + WET).replace('#include <color_fragment>', '#include <color_fragment>\n' + code)
         .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=rg;').replace('#include <opaque_fragment>', GLOSS);
@@ -231,7 +232,7 @@ export class Surfer {
     this.body = new THREE.SkinnedMesh(new THREE.BufferGeometry(), skinM); this.body.frustumCulled = false; this.body.bindMode = 'detached';
     this.skel = new THREE.Skeleton(this.bones, inv); this.body.bind(this.skel, new THREE.Matrix4()); g.add(this.body);
     this.crouch = .4; this.lean = 0; this.tube = 0; this.slide = 0; this.t = 0; this.q = new THREE.Quaternion(); this.qT = new THREE.Quaternion(); this.F = V(1); this.U = V(0, 1); this.R = V(0, 0, 1);
-    this.vel = V(); this.pp = null; this.sw = V(); this.swv = V(); this.lag = V(); this.jp = Object.fromEntries(DOLL.map(n => [n, V()])); this.kn = { R: V(), L: V() }; this.rag = null; this.nose = this.tenP = this.st = this.hk = this.tw = this.twv = 0; this.size = 1; this.bs = S; this.front = 1; this.mid = V(); this.chestQ = new THREE.Quaternion(); this.hand = [V(.3, -.1, .26), V(.24, -.14, .28)]; this.setLook(DEFAULT);
+    this.vel = V(); this.pp = null; this.sw = V(); this.swv = V(); this.lag = V(); this.jp = Object.fromEntries(DOLL.map(n => [n, V()])); this.kn = { R: V(), L: V() }; this.fix = [0, 0, 0]; this.dep = []; this.wq = new Array(REST_AT.length * 2).fill(null); this.wn = V(0, 1, 0); this.rag = null; this.nose = this.tenP = this.st = this.hk = this.tw = this.twv = 0; this.size = 1; this.bs = S; this.front = 1; this.mid = V(); this.chestQ = new THREE.Quaternion(); this.hand = [V(.3, -.1, .26), V(.24, -.14, .28)]; this.setLook(DEFAULT);
   }
   setLook(l) {
     const u = this.un, set = (k, c) => u[k].value.set(c);
@@ -254,12 +255,32 @@ export class Surfer {
     const c = (l1 * l1 + len * len - l2 * l2) / (2 * len), h = Math.sqrt(Math.max(0, l1 * l1 - c * c)), p = _x.copy(pole).addScaledVector(d, -pole.dot(d)).normalize();
     return out.copy(a).addScaledVector(d, c).addScaledVector(p, h);
   }
+  // Apoia a prancha inteira na água: mede bico, meio, rabeta e as duas bordas e corrige altura e inclinação até o deck não entrar
+  rest(dt, s) {
+    const o = this.board, b = this.bd, fix = this.fix, L = b.len * S, up = Math.sqrt(b.len / 1.9); let h = 0, a = 0, r = 0;
+    if (s.snap) this.wq.fill(null);
+    if (s.air < .02 && s.state !== 'float' && s.state !== 'air') {
+      const n = REST_AT.length * 2, ix = L * L * .1, iz = .035, D = this.dep; this.wn.set(0, 0, 0);
+      for (let i = 0; i < n; i++) {
+        const t = REST_AT[i >> 1], z = (i & 1 ? 1 : -1) * curve(b.W, t) * S * .92, x = (t - .5) * L + shift(b), e = D[i] ??= [0, 0, 0];
+        _z.set(x, rocker(t) * up + curve(THK, t) * S * up * .5 + .05, z).applyQuaternion(o.quaternion).add(o.position);
+        this.wq[i] = this.water(_z, _wf, this.wq[i]); e[0] = _x.subVectors(_wf.pos, _z).dot(_wf.normal) + .012 - (z * this.lean > 0 ? .03 * Math.abs(this.lean) : 0); e[1] = x; e[2] = z; this.wn.add(_wf.normal);
+      }
+      this.wn.normalize();
+      if (Math.min(...D.map(e => Math.abs(e[0]))) < .7) for (let it = 0; it < 16; it++) { // empurra sempre o ponto mais fundo para fora
+        let w = null; for (const e of D) if (!w || e[0] > w[0]) w = e; if (w[0] < .002) break;
+        const k = w[0] / (1 + w[1] * w[1] / ix + w[2] * w[2] / iz), ka = k * w[1] / ix, kr = k * w[2] / iz; h += k; a += ka; r += kr; for (const e of D) e[0] -= k + ka * e[1] + kr * e[2];
+      }
+    } else this.wq.fill(null);
+    const go = [Math.min(h, .5), THREE.MathUtils.clamp(a, -.5, .5), THREE.MathUtils.clamp(r, -.6, .6)]; for (let i = 0; i < 3; i++) fix[i] += (go[i] - fix[i]) * (s.snap ? 1 : 1 - Math.exp(-dt * (Math.abs(go[i]) > Math.abs(fix[i]) ? 28 : 12)));
+    o.position.addScaledVector(this.wn, fix[0]); o.quaternion.multiply(_q.setFromAxisAngle(_x.set(0, 0, 1), fix[1])).multiply(_q.setFromAxisAngle(_x.set(1, 0, 0), -fix[2]));
+  }
   // guarda a pose em cápsulas para a sombra: tronco, cabeça, coxas, canelas, braços e prancha
   caps(P) {
     const c = this.un.uCap.value, B = this.bs, set = (i, a, b, r) => { c[i * 2].set(a.x, a.y, a.z, r * B); c[i * 2 + 1].set(b.x, b.y, b.z, 0); }, k = this.kn;
     set(0, _x.addVectors(P.hipR, P.hipL).multiplyScalar(.5), _y.addVectors(P.shR, P.shL).multiplyScalar(.5), .15); set(1, P.head, P.head, .12);
     set(2, P.hipR, k.R, .08); set(3, P.hipL, k.L, .08); set(4, k.R, P.ankR, .055); set(5, k.L, P.ankL, .055); set(6, P.shR, P.wriR, .045); set(7, P.shL, P.wriL, .045);
-    const o = this.board, L = this.bd.len * S * .5 - .2; _z.set(1, 0, 0).applyQuaternion(o.quaternion); set(8, _x.copy(o.position).addScaledVector(_z, -L), _y.copy(o.position).addScaledVector(_z, L), .2);
+    const o = this.board, L = this.bd.len * S * .5 - .04; _z.set(1, 0, 0).applyQuaternion(o.quaternion); set(8, _x.copy(o.position).addScaledVector(_z, -L), _y.copy(o.position).addScaledVector(_z, L), .5 * this.bd.wid * S / B);
   }
   // s: a volta (Ride) · this.front = +1 de frente para a onda, -1 de costas
   update(dt, s) {
@@ -277,8 +298,8 @@ export class Surfer {
     this.qT.multiply(_q.setFromAxisAngle(_x.set(0, 1, 0), -sl * .95)) // rabeta escorrega na rasgada
       .multiply(_q.setFromAxisAngle(_x.set(1, 0, 0), lean * .58 + wet * Math.sin(T * 5.7 + 1) * .016)).multiply(_q.setFromAxisAngle(_x.set(0, 0, 1), .06 + s.pose * -.05 + wet * Math.sin(T * 7.3) * .011));
     if (s.snap) this.q.copy(this.qT); else this.q.slerp(this.qT, 1 - Math.exp(-dt * 16));
-    const o = this.board; o.quaternion.copy(this.q); o.position.copy(s.pos);
-    const F = this.F.set(1, 0, 0).applyQuaternion(this.q), BU = _u.set(0, 1, 0).applyQuaternion(this.q), side = this.R.set(0, 0, 1).applyQuaternion(this.q);
+    const o = this.board; o.quaternion.copy(this.q); o.position.copy(s.pos); this.rest(dt, s); const Q = o.quaternion;
+    const F = this.F.set(1, 0, 0).applyQuaternion(Q), BU = _u.set(0, 1, 0).applyQuaternion(Q), side = this.R.set(0, 0, 1).applyQuaternion(Q);
     o.position.addScaledVector(BU, .05);
     const at = (x, y, z) => V().copy(o.position).addScaledVector(F, x * S).addScaledVector(BU, y * S).addScaledVector(side, z * S);
     const U = this.U.copy(BU).lerp(UP, .3).addScaledVector(side, lean * .30).normalize(), toe = V().copy(side).multiplyScalar(-sg); // toe = lado dos dedos do pé
@@ -359,7 +380,7 @@ export class Surfer {
     for (const n of ['R', 'L']) { link('hip' + n, 'ank' + n, leg * .97, .42); link('sh' + n, 'wri' + n, arm * .97, .35); } // com folga: dobra, mas não estica além da conta
     link('ankR', 'ankL', 9, .16 / 9);
     const o = this.board, bv = this.vel.clone().clampLength(0, 6).multiplyScalar(.5).add(why === 'spin' ? V(.5, 2.6, -.4) : V((R() - .5) * 2, 4.2, 1.2));
-    return { t: 0, P, L, w, seed: R() * 9, f: newFrame(), q: null, bf: newFrame(), bq: null, bp: o.position.clone(), bv, bw: V((R() - .5) * 7, (R() - .5) * 5, (R() < .5 ? -1 : 1) * (3 + R() * 3)), bQ: this.q.clone() };
+    return { t: 0, P, L, w, seed: R() * 9, f: newFrame(), q: null, bf: newFrame(), bq: null, bp: o.position.clone(), bv, bw: V((R() - .5) * 7, (R() - .5) * 5, (R() < .5 ? -1 : 1) * (3 + R() * 3)), bQ: o.quaternion.clone() };
   }
   // plano da água mais perto do ponto p
   water(p, f, q) {

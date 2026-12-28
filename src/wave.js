@@ -88,7 +88,7 @@ export const newFrame = () => ({ pos: new THREE.Vector3(), normal: new THREE.Vec
 const ft = newFrame();
 // ponto mais alto da parede que ainda dá para surfar
 export function topQ(u) {
-  for (let q = 12; q > 8.4; q -= .1) if (frame(u, q, ft).normal.y < -.12) return q + .1;
+  for (let q = 12; q > 8.4; q -= .1) if (frame(u, q, ft).normal.y < -.12) { let lo = q, hi = q + .1; for (let i = 0; i < 5; i++) { const m = (lo + hi) / 2; if (frame(u, m, ft).normal.y < -.12) lo = m; else hi = m; } return hi; } // refina para a borda não andar em degraus
   return 8.4;
 }
 

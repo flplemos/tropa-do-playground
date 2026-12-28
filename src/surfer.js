@@ -3,10 +3,26 @@
 import * as THREE from 'three';
 import { frame, newFrame } from './wave.js';
 import { BOARDS, MIRROR, logo } from './gear.js';
+import { SKY, SHADE, shared } from './scene.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), UP = V(0, 1, 0), S = 1.1;
 const _a = V(), _b = V(), _c = V(), _u = V(), _x = V(), _y = V(), _z = V(), _s = V(), _m = new THREE.Matrix4(), _q = new THREE.Quaternion();
 const aaGLSL = `float aa(float e){ return clamp(e/max(fwidth(e),1e-5)+.5,0.,1.); }`;
+
+// Molhado: cada parte tem a sua rugosidade (rg) e o quanto espelha (wet). O reflexo usa a mesma conta do céu do pico, sem imagem para baixar
+const WET = /* glsl */`uniform sampler2D tN; uniform vec3 uDeep,uBody,uThin; uniform float uIn,uTime; float rg=.5,wet=0.,f0=.05; vec2 rip=vec2(0.);
+${SKY}
+vec3 around(vec3 d){
+  vec3 sea=mix(uDeep,uBody,.55)+uThin*.12;
+  float wall=.62*smoothstep(.1,-.7,d.z); // para o lado da onda, o que aparece é a parede e não o céu
+  return mix(mix(sea,sky(d),smoothstep(wall-.12,wall+.12,d.y)),uBody*.5+uThin*.4,uIn*.8);
+}`;
+const GLOSS = /* glsl */`{
+  vec3 I=-normalize(vViewPosition), Nv=normalize(normal+vec3(rip,0.));
+  float fr=wet*(f0+(1.-f0)*pow(1.-clamp(dot(-I,Nv),0.,1.),4.));
+  outgoingLight=mix(outgoingLight,around(inverseTransformDirection(reflect(I,Nv),viewMatrix)),clamp(fr,0.,.85));
+}
+#include <opaque_fragment>`;
 
 // ---------- esqueleto em repouso: de pé, peito para -Z, lado direito em +X ----------
 const J = {};
@@ -143,11 +159,12 @@ const GEOS = {}; // o corpo é calculado uma vez só e vale para todos os surfis
 export class Surfer {
   constructor(scene) {
     const g = this.group = new THREE.Group(); scene.add(g); const C = () => ({ value: new THREE.Color() });
-    this.un = { cSkin: C(), cHair: C(), cShorts: C(), cTop: C(), hasTop: { value: 0 }, longH: { value: 0 }, bulk: { value: 0 }, fem: { value: 0 }, tat: { value: 0 }, uLogo: { value: null }, uLogoOn: { value: 0 }, uDim: { value: new THREE.Vector4() }, uKind: { value: new THREE.Vector2() }, uMir: MIRROR, cA: C(), cB: C(), art: { value: 0 } };
+    this.un = { cSkin: C(), cHair: C(), cShorts: C(), cTop: C(), hasTop: { value: 0 }, longH: { value: 0 }, bulk: { value: 0 }, fem: { value: 0 }, tat: { value: 0 }, uLogo: { value: null }, uLogoOn: { value: 0 }, uDim: { value: new THREE.Vector4() }, uKind: { value: new THREE.Vector2() }, uMir: MIRROR, uIn: { value: 0 }, uCap: { value: Array.from({ length: 18 }, () => new THREE.Vector4(0, -99, 0, 0)) }, cA: C(), cB: C(), art: { value: 0 } };
     const patch = (m, decl, code) => { m.onBeforeCompile = sh => {
-      Object.assign(sh.uniforms, this.un);
+      Object.assign(sh.uniforms, this.un); for (const k of ['tN', 'uTime', 'uSun', 'uHor', 'uMid', 'uZen', 'uGlow', 'uDeep', 'uBody', 'uThin']) sh.uniforms[k] = shared[k];
       sh.vertexShader = 'varying vec3 vB; varying float vN;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vB=position; vN=normal.y;');
-      sh.fragmentShader = 'varying vec3 vB; varying float vN;\n' + aaGLSL + decl + '\n' + sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n' + code);
+      sh.fragmentShader = 'varying vec3 vB; varying float vN;\n' + aaGLSL + decl + '\n' + sh.fragmentShader.replace('#include <common>', '#include <common>\n' + WET).replace('#include <color_fragment>', '#include <color_fragment>\n' + code)
+        .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=rg;').replace('#include <opaque_fragment>', GLOSS);
     }; return m; };
     const skinM = patch(new THREE.MeshStandardMaterial({ roughness: .58 }), 'uniform vec3 cSkin,cHair,cShorts,cTop; uniform float hasTop,longH,bulk,fem,tat,uMir;', `
       vec3 p=vB; float ax=abs(p.x); vec3 c=cSkin;
@@ -183,8 +200,11 @@ export class Surfer {
       float top=aa(p.y-.985)*aa(1.475-p.y)*max(aa(.17-arm),step(ax,.16))*hasTop*(1.-hair); c=mix(c,cTop,top);
       c=mix(c,mix(cTop,vec3(1.),.75),top*step(.16,ax)*aa(.006-abs(arm-.155)));
       float sh=step(ax,.25)*aa(1.0-p.y)*aa(p.y-.625); vec3 sc=mix(cShorts,vec3(.97,.95,.9),max(aa(.0045-abs(p.y-.978)),aa(.009-abs(p.z-.005))*step(.11,ax)));
-      c=mix(c,sc,sh); diffuseColor.rgb=c;`);
-    const boardM = patch(new THREE.MeshStandardMaterial({ roughness: .22, side: THREE.DoubleSide }), 'uniform vec3 cA,cB; uniform float art,uLogoOn,uMir; uniform sampler2D uLogo; uniform vec4 uDim; uniform vec2 uKind;', `
+      c=mix(c,sc,sh); diffuseColor.rgb=c;
+      // pele úmida (com partes mais e menos molhadas), cabelo encharcado, lycra acetinada e bermuda fosca
+      float dr=texture2D(tN,vec2(p.x+p.z,p.y*.6)*1.7).r; rg=mix(.26,.5,smoothstep(.35,.65,dr)); wet=mix(.95,.4,smoothstep(.35,.65,dr));
+      rg=mix(rg,.36,hair); wet=mix(wet,.45,hair); rg=mix(rg,.62,top); wet=mix(wet,.2,top); rg=mix(rg,.93,sh); wet*=1.-sh;`);
+    const boardM = patch(new THREE.MeshStandardMaterial({ roughness: .22, side: THREE.DoubleSide }), 'uniform vec3 cA,cB; uniform float art,uLogoOn,uMir; uniform sampler2D uLogo; uniform vec4 uDim; uniform vec2 uKind;' + SHADE, `
       vec2 b=vec2((vB.x-uDim.z)/uDim.x,vB.z/uDim.y); vec3 c=cA; float m=0.;
       if(uKind.y>.5&&b.x+.5<.075*(1.-abs(b.y)/.5)) discard; // rabeta da fish
       if(art<.5) m=max(aa(.035-abs(b.x-.2)),aa(.010-abs(b.x-.265)));
@@ -196,7 +216,13 @@ export class Surfer {
       vec2 lu=vec2((b.x-lc)/ll,-vB.z/lh*(deck>.5?1.:-1.)); if(uMir>.5) lu.x=-lu.x; vec4 lg=texture2D(uLogo,clamp(lu+.5,0.,1.));
       c=mix(c,lg.rgb,lg.a*uLogoOn*step(abs(lu.x),.5)*step(abs(lu.y),.5));
       float px=vB.x/${BL.toFixed(3)}, pad=uKind.x*deck*aa(-.29-px)*aa(px+.44)*aa(.62-abs(b.y)); c=mix(c,vec3(.055,.065,.075)*(1.+.7*step(.5,fract(px*95.))),pad);
-      c=mix(c,cB*.9,aa(abs(b.y)-.985)*.0); diffuseColor.rgb=c;`);
+      c=mix(c,cB*.9,aa(abs(b.y)-.985)*.0); diffuseColor.rgb=c;
+      // resina espelha, o deck de borracha não. A água corre do bico para a rabeta em filetes
+      vec4 w1=texture2D(tN,vec2(vB.x*.07+uTime*.05,vB.z*.8)), w2=texture2D(tN,vec2(vB.x*.16+uTime*.13,vB.z*1.3+.4));
+      float film=smoothstep(.3,.75,w1.r*.55+w2.r*.45); rip=((w1.ba+w2.ba)-1.)*.16;
+      rg=mix(mix(.2,.09,film),.95,pad); f0=mix(.08,.24,film); wet=1.-pad;
+      if(deck>.5) diffuseColor.rgb*=1.-.6*shade(cameraPosition-(vec4(vViewPosition,0.)*viewMatrix).xyz,8); // pé, pernas e corpo fazem sombra no deck
+     `);
     this.board = new THREE.Mesh(new THREE.BufferGeometry(), boardM); g.add(this.board);
     const fm = new THREE.MeshStandardMaterial({ color: 0x15202a, roughness: .3 }), fg = finGeometry();
     this.fins = [0, 1, 2].map(() => { const f = new THREE.Mesh(fg, fm); this.board.add(f); return f; });
@@ -205,7 +231,7 @@ export class Surfer {
     this.body = new THREE.SkinnedMesh(new THREE.BufferGeometry(), skinM); this.body.frustumCulled = false; this.body.bindMode = 'detached';
     this.skel = new THREE.Skeleton(this.bones, inv); this.body.bind(this.skel, new THREE.Matrix4()); g.add(this.body);
     this.crouch = .4; this.lean = 0; this.tube = 0; this.slide = 0; this.t = 0; this.q = new THREE.Quaternion(); this.qT = new THREE.Quaternion(); this.F = V(1); this.U = V(0, 1); this.R = V(0, 0, 1);
-    this.vel = V(); this.pp = null; this.sw = V(); this.swv = V(); this.lag = V(); this.jp = Object.fromEntries(DOLL.map(n => [n, V()])); this.rag = null; this.nose = this.tenP = this.st = this.hk = this.tw = this.twv = 0; this.size = 1; this.bs = S; this.front = 1; this.mid = V(); this.chestQ = new THREE.Quaternion(); this.hand = [V(.3, -.1, .26), V(.24, -.14, .28)]; this.setLook(DEFAULT);
+    this.vel = V(); this.pp = null; this.sw = V(); this.swv = V(); this.lag = V(); this.jp = Object.fromEntries(DOLL.map(n => [n, V()])); this.kn = { R: V(), L: V() }; this.rag = null; this.nose = this.tenP = this.st = this.hk = this.tw = this.twv = 0; this.size = 1; this.bs = S; this.front = 1; this.mid = V(); this.chestQ = new THREE.Quaternion(); this.hand = [V(.3, -.1, .26), V(.24, -.14, .28)]; this.setLook(DEFAULT);
   }
   setLook(l) {
     const u = this.un, set = (k, c) => u[k].value.set(c);
@@ -228,8 +254,16 @@ export class Surfer {
     const c = (l1 * l1 + len * len - l2 * l2) / (2 * len), h = Math.sqrt(Math.max(0, l1 * l1 - c * c)), p = _x.copy(pole).addScaledVector(d, -pole.dot(d)).normalize();
     return out.copy(a).addScaledVector(d, c).addScaledVector(p, h);
   }
+  // guarda a pose em cápsulas para a sombra: tronco, cabeça, coxas, canelas, braços e prancha
+  caps(P) {
+    const c = this.un.uCap.value, B = this.bs, set = (i, a, b, r) => { c[i * 2].set(a.x, a.y, a.z, r * B); c[i * 2 + 1].set(b.x, b.y, b.z, 0); }, k = this.kn;
+    set(0, _x.addVectors(P.hipR, P.hipL).multiplyScalar(.5), _y.addVectors(P.shR, P.shL).multiplyScalar(.5), .15); set(1, P.head, P.head, .12);
+    set(2, P.hipR, k.R, .08); set(3, P.hipL, k.L, .08); set(4, k.R, P.ankR, .055); set(5, k.L, P.ankL, .055); set(6, P.shR, P.wriR, .045); set(7, P.shL, P.wriL, .045);
+    const o = this.board, L = this.bd.len * S * .5 - .2; _z.set(1, 0, 0).applyQuaternion(o.quaternion); set(8, _x.copy(o.position).addScaledVector(_z, -L), _y.copy(o.position).addScaledVector(_z, L), .2);
+  }
   // s: a volta (Ride) · this.front = +1 de frente para a onda, -1 de costas
   update(dt, s) {
+    this.un.uIn.value = this.tube;
     if (s.state === 'fall') return this.wipe(dt, s);
     if (this.rag) { this.rag = null; this.pp = null; }
     this.t += dt; const k = 1 - Math.exp(-dt * 9), T = this.t, sg = this.front;
@@ -292,7 +326,7 @@ export class Surfer {
       if (sup) { pole.lerp(mixv(BU, -1), sup); fd.lerp(mixv(F, -1, BU, -.4), sup); fu.lerp(mixv(BU, -1, F, .4), sup); } // pernas juntas, joelho para a prancha e ponta do pé esticada
       this.joint(hip, foot, LEN.thigh * hk, LEN.shin * hk, pole, e);
       this.bone('thigh' + n, hip, mixv(e, 1, hip, -1), pole); this.bone('shin' + n, e, mixv(foot, 1, e, -1), pole);
-      this.bone('foot' + n, foot, fd, fu);
+      this.bone('foot' + n, foot, fd, fu); this.kn[n].copy(e);
       // braços: alvo da mão no referencial do peito (para fora, para cima, para a frente), com transição suave
       const sh = mixv(ch, 1, tor, .225 * B, sx, m * .168 * B), P = ARM[isF ? 'front' : 'back'], h = this.hand[isF ? 0 : 1], sway = Math.sin(T * 2.6 + m * 1.4) * .02 + Math.sin(T * 1.1 + m) * .014 + s.pose * .08 + Math.min(.12, Math.abs(lg.z) + Math.abs(lg.x)) * .9;
       const wt = [1, Math.max(0, tq), Math.max(0, -tq), Math.min(1, sl * 1.6), tb, s.air]; let hx0 = 0, hy0 = 0, hz0 = 0;
@@ -309,6 +343,7 @@ export class Surfer {
       // cada osso só balança a partir do osso anterior, sem rodar em torno de si: é o que evita a torção
       const q = this.chestQ.clone(); this.swingBone('up' + n, sh, mixv(e, 1, sh, -1), q); this.swingBone('fore' + n, e, mixv(hand, 1, e, -1), q); this.swingBone('hand' + n, hand, mixv(hand, 1, e, -1), q);
     }
+    this.caps(this.jp);
   }
 
   // ---------- vaca: o corpo vira um boneco solto (pontos ligados por distâncias) e a prancha voa por conta própria ----------
@@ -367,7 +402,7 @@ export class Surfer {
     bv.y -= 9.8 * dt; if (bw > 0) { bv.y += bw * 15 * dt; flow.copy(pull); bv.lerp(flow, 1 - Math.exp(-dt * 3 * bw)); a.crossVectors(u, g.bf.normal).multiplyScalar(u.dot(g.bf.normal) < 0 ? -1 : 1); g.bw.addScaledVector(a, dt * 40 * bw).multiplyScalar(Math.exp(-dt * 3.5 * bw)); }
     const ank = P[this.front > 0 ? 'ankL' : 'ankR'].p; a.subVectors(bp, ank); const far = a.length(), max = 2.3; if (far > max) { bp.addScaledVector(a, (max / far - 1) * Math.min(1, dt * 9)); bv.addScaledVector(a, -(far - max) / far * 14 * dt); }
     bp.addScaledVector(bv, dt); const sp = g.bw.length(); if (sp > .01) g.bQ.premultiply(_q.setFromAxisAngle(_x.copy(g.bw).divideScalar(sp), sp * dt)).normalize();
-    this.board.position.copy(bp); this.board.quaternion.copy(g.bQ);
+    this.board.position.copy(bp); this.board.quaternion.copy(g.bQ); const D = {}; for (const n of DOLL) D[n] = P[n].p; this.caps(D);
   }
   frameOf(P) { // eixos do tronco: direita, para cima e para a frente do peito
     const tor = V().addVectors(P.shR.p, P.shL.p).sub(P.hipR.p).sub(P.hipL.p).normalize(), sx = V().subVectors(P.shR.p, P.shL.p); sx.addScaledVector(tor, -sx.dot(tor)).normalize();
@@ -380,7 +415,7 @@ export class Surfer {
     this.mid.copy(ch); this.chestQ.setFromRotationMatrix(_m.makeBasis(sx, tor, V().copy(cd).negate()));
     for (const [n, m] of [['R', 1], ['L', -1]]) {
       const hip = P['hip' + n].p, foot = P['ank' + n].p.clone(), sh = P['sh' + n].p, hand = P['wri' + n].p.clone();
-      pole.copy(hd).addScaledVector(hx, m * .25); this.joint(hip, foot, LEN.thigh * hk, LEN.shin * hk, pole, e); const shin = V().subVectors(foot, e), thigh = V().subVectors(e, hip);
+      pole.copy(hd).addScaledVector(hx, m * .25); this.joint(hip, foot, LEN.thigh * hk, LEN.shin * hk, pole, e); this.kn[n].copy(e); const shin = V().subVectors(foot, e), thigh = V().subVectors(e, hip);
       this.bone('thigh' + n, hip, thigh, pole); this.bone('shin' + n, e, shin, pole); shin.normalize(); this.bone('foot' + n, foot, V().copy(hd).addScaledVector(shin, .8 - hd.dot(shin)), V().copy(shin).negate().addScaledVector(hd, .4));
       pole.copy(cd).multiplyScalar(-.6).addScaledVector(sx, m * .5).addScaledVector(tor, -.5); this.joint(sh, hand, LEN.up * hk, LEN.fore * hk, pole, e);
       const q = this.chestQ.clone(); this.swingBone('up' + n, sh, V().subVectors(e, sh), q); const fo = V().subVectors(hand, e); this.swingBone('fore' + n, e, fo, q); this.swingBone('hand' + n, hand, fo, q);

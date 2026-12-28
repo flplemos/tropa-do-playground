@@ -14,7 +14,7 @@ export class Ride {
       rhythm: 0, rise: 0, ext: .45, last: .45, pose: 0,           // embalo de lip e base
       arc: null, bt: 0, btT: 0, cb: null, slide: 0,            // leitura das manobras
       stand: false, duck: false, deep: 0, tubeRate: 0, tubePts: 0, tubeDeep: 0, tubeUp: 0, hit: false, bat: null, lock: false, nosing: false, noseT: 0, noseP: 0, ten: false, bal: 0, balV: 0, grab: 0, grabKind: '', tap: 0, dry: 0, sinceP: 9, sinceB: 9, heldB: false, twiceB: false, held: false, twice: false, press: false, absorb: 0, drop: null, hang: 0, lipT: 0,                  // perigo do lip
-    }); this.tilt = 0; this.lift.set(0, 0, 0); this.place();
+    }); if (H > 8) Object.assign(this, { q: 10, th: .95, v: 13 }); /* onda gigante começa no drop */ this.tilt = 0; this.lift.set(0, 0, 0); this.place();
   }
   place() { frame(this.u, this.q, this.f); this.pos.copy(this.f.pos); this.setDir(this.th, this.f.normal); }
   setDir(th, up) {
@@ -83,9 +83,10 @@ export class Ride {
     }
     const s = Math.sin(this.th), c = Math.cos(this.th);
     this.swing(dt);
-    let acc = 9.8 * slope * ((this.inTube ? .36 : .27) + s * .85) * (1 - .55 * ss(14, 28, this.u)) - .021 * bd.drag * this.v * this.v - Math.abs(this.turn) * .7;
-    if (inp.brake) acc -= 7.5; if (this.stand) acc -= 2.2 + 3.2 * this.deep; /* em pé o corpo segura vento e água: vai ficando para trás, tem que agachar para voltar */ if (this.nosing) acc -= Math.max(0, this.v - 8.5) * .9; // no bico a prancha assenta e segue junto da onda
-    this.v = clamp(this.v + acc * dt, 3.2, 22);
+    const big = 1 + clamp((H - 5) * .05, 0, .55); // onda gigante: mais parede para descer e mais velocidade
+    let acc = 9.8 * slope * ((this.inTube ? .36 : .27) + s * .85) * (1 - .55 * ss(14, 28, this.u)) - .021 / big * bd.drag * this.v * this.v - Math.abs(this.turn) * .7;
+    if (inp.brake) acc -= 7.5; if (this.nosing) acc -= Math.max(0, this.v - 8.5) * .9; // no bico a prancha assenta e segue junto da onda
+    this.v = clamp(this.v + acc * dt, 3.2, 22 * big);
     const down = this.v * s - (.7 + 2.6 * slope);
     const du = this.v * c - vb, ease = c < 0 ? .55 : du < 0 && !inp.brake && this.u > 1 ? 1 - .38 * Math.abs(s) : 1; // manobrar na vertical custa menos terreno
     this.u += du * (this.bat && du < 0 ? .4 : ease) * dt; // no cutback a volta para a espuma é mais lenta, dá tempo de desenhar a curva
@@ -164,11 +165,11 @@ export class Ride {
     this.hang = clamp(this.hang + (steep ? dt : -dt * 2), 0, 1);
     if (this.hang > .5) return true;
     // cabeça e tronco encostando na lâmina de água
-    const tall = 1.5 * (1 - .38 * this.crouch), dir = _u.copy(this.up).lerp(_Y, .3).normalize(); let hit = false;
+    const tall = this.stand ? 1.72 : 1.5 * (1 - .38 * this.crouch), near = this.stand ? .115 : .085, dir = _u.copy(this.up).lerp(_Y, .3).normalize(); let hit = false;
     const q1 = Math.min(9.7, this.q - 1.1);
     for (let q = 6.4; q <= q1 && !hit; q += .3) {
       point(this.u, q, this.a);
-      for (const k of [.45, 1]) if (this.a.distanceToSquared(this.b.copy(this.pos).addScaledVector(dir, tall * k)) < .085) hit = true;
+      for (const k of [.45, 1]) if (this.a.distanceToSquared(this.b.copy(this.pos).addScaledVector(dir, tall * k)) < near) hit = true;
     }
     this.lipT = hit ? this.lipT + dt : 0;
     const batida = this.arc && this.arc.s > 0 && this.arc.sweep > .3 && this.u > 2.5; // girando no lip pode encostar rapidinho

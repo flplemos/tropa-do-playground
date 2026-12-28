@@ -44,8 +44,24 @@ export const shared = {
   tN: { value: null }, uSun: { value: SUN }, uTime: { value: 0 }, uScroll: { value: new THREE.Vector2() },
   uH: { value: 4.2 }, uHor: { value: new THREE.Color() }, uMid: { value: new THREE.Color() }, uZen: { value: new THREE.Color() }, uGlow: { value: new THREE.Color() },
   uDeep: { value: new THREE.Color() }, uBody: { value: new THREE.Color() }, uThin: { value: new THREE.Color() }, uCloud: { value: .5 }, uGlass: { value: 0 }, // 1 = terral, água lisa
-  uSurfer: { value: new THREE.Vector4(0, 0, 0, 1) },
+  uCap: { value: Array.from({ length: 18 }, () => new THREE.Vector4(0, -99, 0, 0)) }, uCapC: { value: new THREE.Vector4() }, // corpo e prancha de quem joga, para a sombra
+  uFr: { value: Array.from({ length: 5 }, () => new THREE.Vector4()) }, // amigos: sombra simples (w = força)
 };
+
+// Sombra suave tirada da pose: cada parte do corpo é uma cápsula (duas pontas e um raio). Quanto mais longe da água, mais borrada e fraca
+export const SHADE = /* glsl */`
+uniform vec4 uCap[18];
+const vec3 K=vec3(.306,.918,.255);
+float shade(vec3 P,int n){
+  float s=0.;
+  for(int i=0;i<9;i++){
+    if(i>=n) break;
+    vec4 A=uCap[i*2]; vec3 a=A.xyz-P, b=uCap[i*2+1].xyz-A.xyz; float ak=dot(a,K), bk=dot(b,K); a-=K*ak; b-=K*bk;
+    float h=clamp(-dot(a,b)/max(dot(b,b),1e-4),0.,1.), t=ak+bk*h, up=max(t,0.), w=.03+.2*up;
+    s=max(s,smoothstep(-.06,.06,t)*(1.-smoothstep(A.w-w,A.w+w,length(a+b*h)))/(1.+.3*up));
+  }
+  return s;
+}`;
 
 export const SKY = /* glsl */`
 uniform vec3 uSun,uHor,uMid,uZen,uGlow;
@@ -59,17 +75,18 @@ vec3 sky(vec3 d){
 }`;
 
 const waterVS = /* glsl */`
-attribute vec4 aData; varying vec4 vD; varying vec3 vP,vN; uniform vec2 uScroll; uniform sampler2D tN;
+attribute vec4 aData; varying vec4 vD; varying vec3 vP,vN; uniform vec2 uScroll; uniform sampler2D tN; uniform float uH;
 void main(){
   vD=aData; vN=normal; vec3 p=position;
   vec2 w=vec2(p.x,aData.x)+uScroll;
   float n=texture2D(tN,w/6.).r*.6+texture2D(tN,w/2.4).r*.4;
-  p+=normal*(n-.35)*smoothstep(.45,1.,aData.y)*1.15*(1.-.9*smoothstep(.2,.7,aData.z));
+  p+=normal*(n-.35)*smoothstep(.45,1.,aData.y)*1.15*max(1.,uH*.16)*(1.-.9*smoothstep(.2,.7,aData.z));
   vP=p; gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
 }`;
 const waterFS = /* glsl */`
-varying vec4 vD; varying vec3 vP,vN; uniform vec2 uScroll; uniform sampler2D tN; uniform float uTime; uniform vec4 uSurfer; uniform float uH; uniform vec3 uDeep,uBody,uThin; uniform float uGlass;
+varying vec4 vD; varying vec3 vP,vN; uniform vec2 uScroll; uniform sampler2D tN; uniform float uTime; uniform vec4 uCapC,uFr[5]; uniform float uH; uniform vec3 uDeep,uBody,uThin; uniform float uGlass;
 ${SKY}
+${SHADE}
 void main(){
   vec3 toP=vP-cameraPosition; float dist=length(toP); vec3 I=toP/dist;
   vec2 w=vec2(vP.x,vD.x)+uScroll;
@@ -111,7 +128,8 @@ void main(){
   col=mix(col,fc,m*.95);
 
   // sombra do surfista
-  col*=1.-.5*uSurfer.w*exp(-dot(vP-uSurfer.xyz,vP-uSurfer.xyz)*2.2);
+  if(uCapC.w>0.){ vec3 c=uCapC.xyz-vP; float ck=dot(c,K); c-=K*ck; if(ck>-2.&&dot(c,c)<4.6) col*=1.-.72*uCapC.w*shade(vP,9); }
+  for(int i=0;i<5;i++) if(uFr[i].w>0.){ vec3 c=vP-uFr[i].xyz; col*=1.-.5*uFr[i].w*exp(-dot(c,c)*2.2); }
   vec3 h=normalize(vec3(I.x,.012,I.z));
   col=mix(col,sky(h),1.-exp(-pow(dist*.0042,1.5)));
   gl_FragColor=vec4(col,1.);

@@ -25,7 +25,7 @@ const store = () => { try { localStorage.setItem('surf', JSON.stringify({ look, 
 const renderer = new THREE.WebGLRenderer({ canvas: $('c'), antialias: true, powerPreference: 'high-performance' });
 renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.08;
 const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(55, 1, .15, 1500);
-const world = buildScene(scene), surfer = new Surfer(scene), spray = new Spray(scene, input.touch ? 1700 : 3000), trail = new Trail(scene), ride = new Ride();
+const world = buildScene(scene), surfer = new Surfer(scene), spray = new Spray(scene, input.touch ? 1700 : 3000), trail = new Trail(scene), ride = new Ride(); shared.uCap = surfer.un.uCap; world.water.material.uniforms.uCap = surfer.un.uCap;
 
 // ---------- qualidade automática: começa leve e só sobe se a máquina der conta ----------
 const forPixels = n => Math.sqrt(n / Math.max(1, innerWidth * innerHeight)), dpr = devicePixelRatio || 1;
@@ -131,7 +131,7 @@ function tick(dt, inp) {
   if (r.state === 'fall' && r.t > 2.1) { r.reset(); trail.clear(); flash = .8; }
 
   surfer.group.visible = true; surfer.update(dt, r); wipeWater(surfer, dt); r.snap = false;
-  shared.uSurfer.value.set(r.pos.x, r.pos.y, r.pos.z, r.state === 'surf' ? 1 : 0);
+  shared.uCapC.value.set(surfer.mid.x, surfer.mid.y, surfer.mid.z, 1);
   trail.update(dt, vb, r.state === 'surf' ? { u: r.u - Math.cos(r.th) * .7, q: r.q - Math.sin(r.th) * .7 / r.f.len, w: .1 + Math.abs(r.turn) * .14 + r.slide * .1 } : null);
   if (r.state === 'surf') {
     // cavada e curva sem pressão deixam só um rastro leve da borda; o leque grande é da manobra de cima com pressão
@@ -158,9 +158,10 @@ function camera(dt) {
     tubeCam += ((inT ? 1 : 0) - tubeCam) * (1 - Math.exp(-dt * (inT ? 3.2 : 4.5))); if (tubeCam > .5 !== was) flash = Math.max(flash, .45);
     const deep = ss(9, 1, r.u), back = 1 + narrow * .45;
     want.set(r.pos.x + (-6.4 + deep * 4.6) * back, Math.max(1.5, r.pos.y * .72 + 2.1), r.pos.z * .55 + 7.3 * back + deep * 1.6); wl.set(r.pos.x + 1.5 - deep * .5, r.pos.y * .8 + .75, r.pos.z - .5);
-    if (tubeCam > .002) { tmp.set(Math.max(r.u - 4.1, -11), H * .40, H * .60); want.lerp(tmp, tubeCam); tmp.set(r.pos.x + 3, r.pos.y + .75, r.pos.z + .5); wl.lerp(tmp, tubeCam); }
+    if (tubeCam > .002) { const cu = Math.max(r.u - 4.1, -11), lip = point(cu, 8, tmp).z, wall = point(cu, 11.5, tmp).z; tmp.set(cu, H * .40, wall + (lip - wall) * .45); want.lerp(tmp, tubeCam); /* no meio do vão, seja o tubo largo ou apertado */ tmp.set(r.pos.x + 3, r.pos.y + .75, r.pos.z + .5); wl.lerp(tmp, tubeCam); }
     fov = 53 + narrow * 14 + Math.max(0, r.v - 11) + tubeCam * 14;
   }
+  if (H > 6 && playing) { const g = Math.min(1, (H - 6) / 8); want.x -= 5 * g; want.y += (r.pos.y * .2 + 1.6) * g; want.z += (r.pos.z * .4 + 8) * g; fov += 5 * g; } // onda gigante: a câmera abre para caber a parede
   camP.lerp(want, camInit ? 1 : 1 - Math.exp(-dt * kp)); lookP.lerp(wl, camInit ? 1 : 1 - Math.exp(-dt * kl));
   if (!playing || tubeCam < .3) for (let q = 13; q < 17; q += .5) { point(camP.x, q, tmp); if (tmp.z > camP.z) { camP.y = Math.max(camP.y, tmp.y + .8); break; } }
   cam.position.copy(camP);
@@ -366,7 +367,9 @@ let last = performance.now();
 renderer.setAnimationLoop(now => {
   const ms = Math.max(0, now - last); last = now; frames++; if (window.__hold) return;
   if (!paused) { const dt = Math.min(.034, ms / 1000), mine = playing && (!heat || (!warming() && !room.over)), inp = mine ? readInput(dt) : pilot(ride); if (mine && mirror()) inp.steer *= -1; tick(dt, inp); hud(); adapt(ms); }
-  if (heat && friends.size) { cam.updateMatrixWorld(); for (const p of room.players) { const f = friends.get(p.id); if (f) { f.surfer.front = frontOf(p.look); f.update(Math.min(.05, ms / 1000), ride.pos, cam, mirror(), innerWidth, innerHeight, spray, quality); wipeWater(f.surfer, Math.min(.05, ms / 1000)); } } }
+  const fr = shared.uFr.value; let nf = 0;
+  if (heat && friends.size) { cam.updateMatrixWorld(); for (const p of room.players) { const f = friends.get(p.id); if (f) { f.surfer.front = frontOf(p.look); f.update(Math.min(.05, ms / 1000), ride.pos, cam, mirror(), innerWidth, innerHeight, spray, quality); wipeWater(f.surfer, Math.min(.05, ms / 1000)); if (nf < 5 && f.surfer.group.visible) fr[nf++].set(f.s.pos.x, f.s.pos.y, f.s.pos.z, f.s.air > .3 ? 0 : f.alpha); } } }
+  while (nf < 5) fr[nf++].w = 0;
   renderer.render(scene, cam);
 });
 galera(); { const c = cleanCode(new URLSearchParams(location.search).get('sala')); if (c.length === 6) { invited = c; showTab('galera'); body.classList.add('invite'); $('inviteC').textContent = c; } }

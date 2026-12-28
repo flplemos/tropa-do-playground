@@ -35,11 +35,11 @@ export class Spray {
   }
   rate(key, perSec, dt) { const v = (this.acc[key] || 0) + perSec * dt, n = Math.max(0, Math.floor(v)); this.acc[key] = v - n; return n; }
   ambient(dt, q) {
-    const p = _p;
-    for (let k = this.rate('lip', 110 * q, dt); k-- > 0;) { const u = R(-10, 8); point(u, R(7.4, 8), p); this.emit(p.x, p.y, p.z, R(-4, -1), R(-1, 2), R(0, 2.5), R(.08, .3), R(.4, .9), .6, 1.5); }
-    for (let k = this.rate('hit', 210 * q, dt); k-- > 0;) { const u = R(-20, -1); point(u, 8, p); this.emit(u, R(0, .6), p.z + H * R(-.1, .3), R(-6, -1), R(2, 8), R(-1, 4), R(.5, 1.8), R(.6, 1.3), .55, 1.8, 9); }
+    const p = _p, g = Math.pow(Math.max(1, H / 5), .8); // onda gigante espirra em escala gigante
+    for (let k = this.rate('lip', 110 * q, dt); k-- > 0;) { const u = R(-10, 8); point(u, R(7.4, 8), p); this.emit(p.x, p.y, p.z, R(-4, -1), R(-1, 2), R(0, 2.5), R(.08, .3) * g, R(.4, .9) * g, .6, 1.5); }
+    for (let k = this.rate('hit', 210 * q, dt); k-- > 0;) { const u = R(-20, -1); point(u, 8, p); this.emit(u, R(0, .6), p.z + H * R(-.1, .3), R(-6, -1), R(2, 8) * g, R(-1, 4) * g, R(.5, 1.8) * g, R(.6, 1.3) * g, .55, 1.8, 9); }
     for (let k = this.rate('mist', 90 * q, dt); k-- > 0;) { const u = R(-6, 22); point(u, R(4.9, 5.8), p); this.emit(p.x, p.y, p.z, R(-4, -1), R(.6, 2.6), R(-7, -3), R(.15, .6), R(.5, 1.2), .3, 2.5, 3); }
-    for (let k = this.rate('mound', 80 * q, dt); k-- > 0;) { const u = -14 - Math.pow(Math.random(), 1.6) * 50; point(u, R(5, 7.6), p); this.emit(p.x, p.y, p.z, R(-6, -2), R(1, 5), R(-2, 3), R(.7, 2), R(.5, 1.1), .38, 1.5, 9); }
+    for (let k = this.rate('mound', 80 * q, dt); k-- > 0;) { const u = -14 - Math.pow(Math.random(), 1.6) * 50; point(u, R(5, 7.6), p); this.emit(p.x, p.y, p.z, R(-6, -2), R(1, 5), R(-2, 3) * g, R(.7, 2) * g, R(.5, 1.1) * g, .38, 1.5, 9); }
   }
   burst(p, n, power, dir) { for (; n-- > 0;) this.emit(p.x + R(-.4, .4), p.y + R(0, .3), p.z + R(-.4, .4), dir.x + R(-1, 1) * power, dir.y + R(0, 1.2) * power, dir.z + R(-1, 1) * power, R(.12, .7), R(.5, 1.3), .7, 1.6); }
   // Leque da borda: nasce na rabeta e abre para fora da curva. force: 0 (reto) a ~3 (curva cravada em velocidade)

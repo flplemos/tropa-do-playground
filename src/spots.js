@@ -8,7 +8,7 @@ const DAY = { uHor: [.50, .66, .76], uMid: [.14, .40, .74], uZen: [.012, .11, .4
 
 export const SPOTS = [
   { id: 'pipeline', name: 'Pipeline', place: 'Oahu, Havaí', dir: 'esq', about: 'O tubo mais famoso do mundo', size: '4,5 m', speed: 1.04,
-    wave: { h: 4.5, hollow: 1, wide: 1.03, len: 1 }, sun: [.62, .3, -.72], cloud: .5,
+    wave: { h: 4.5, hollow: 1, wide: .97, len: 1 }, sun: [.62, .3, -.72], cloud: .5,
     color: { ...GOLD, uDeep: [.004, .07, .13], uBody: [.004, .21, .27], uThin: [.05, .62, .50] },
     land: [{ at: -.16, dist: 640, w: 520, h: 74, color: 0x5f7a72, y: t => rough(t, 1) }, { at: .26, dist: 560, w: 330, h: 44, color: 0x3e5f4c, y: t => rough(t, 4) }] },
   { id: 'teahupoo', name: "Teahupo'o", place: 'Taiti, Polinésia Francesa', dir: 'esq', about: 'Lip grosso, não perdoa ninguém', size: '4,2 m', speed: 1.1,
@@ -16,18 +16,23 @@ export const SPOTS = [
     color: { ...DAY, uDeep: [.003, .06, .16], uBody: [.004, .20, .36], uThin: [.04, .58, .62] },
     land: [{ at: -.22, dist: 660, w: 760, h: 210, color: 0x4f7c6d, y: t => .45 * bump(t, .3, .14) + .62 * bump(t, .5, .09, 1.3) + .5 * bump(t, .7, .13, 1.4) + .28 * rough(t, 3) }, { at: .3, dist: 560, w: 460, h: 96, color: 0x24573f, y: t => .7 * bump(t, .4, .2, 1.5) + .35 * rough(t * 1.6, 1) }] },
   { id: 'noronha', name: 'Cacimba do Padre', place: 'Fernando de Noronha, Brasil', dir: 'esq', about: 'Água cristalina e tubo ligeiro', size: '3,2 m', speed: 1,
-    wave: { h: 3.4, hollow: 1, wide: 1, len: .9 }, sun: [.55, .42, -.7], cloud: .4, sunColor: 0xffecc8,
+    wave: { h: 3.4, hollow: 1, wide: .8, len: .9 }, sun: [.55, .42, -.7], cloud: .4, sunColor: 0xffecc8,
     color: { ...DAY, uHor: [.60, .66, .66], uDeep: [.004, .11, .17], uBody: [.006, .32, .36], uThin: [.10, .78, .62] },
     land: [{ at: .06, dist: 560, w: 460, h: 50, color: 0x5b7a45, y: t => rough(t, 2) }, // Morro Dois Irmãos
       { at: -.27, dist: 520, w: 165, h: 92, color: 0x4a5a48, y: t => max(bump(t, .32, .15, 3.4), .84 * bump(t, .7, .14, 3.4)) * (.94 + .06 * sin(t * 70)) }] },
   { id: 'riodoce', name: 'Rio Doce', place: 'Búzios, Rio Grande do Norte', dir: 'esq', about: 'Tubo perfeito, terral e água lisinha', size: '2,5 m', speed: .98, glass: 1,
-    wave: { h: 3.2, hollow: 1, wide: 1.04, len: 1.05 }, sun: [.6, .34, -.7], cloud: .22, sunColor: 0xffe2b0,
+    wave: { h: 3.2, hollow: 1, wide: .76, len: 1.05 }, sun: [.6, .34, -.7], cloud: .22, sunColor: 0xffe2b0,
     color: { ...DAY, uHor: [.78, .64, .50], uDeep: [.004, .12, .16], uBody: [.008, .34, .34], uThin: [.13, .80, .58] },
     land: [{ at: .1, dist: 580, w: 760, h: 30, color: 0xcfa878, y: t => rough(t, 3) }, { at: -.2, dist: 540, w: 420, h: 40, color: 0x5c7a45, y: t => .8 * rough(t, 6) + .06 * sin(t * 160) }] }, // dunas e mata
   { id: 'mosca', name: 'Mosca', place: 'Perto de Tourinhos, Rio Grande do Norte', dir: 'esq', about: 'Tubo escuro e pesado', size: '3,8 m', speed: 1.1, glass: .4,
     wave: { h: 4.1, hollow: 1, wide: 1.2, len: .85 }, sun: [.45, .26, -.78], cloud: .82, sunColor: 0xffc79a,
     color: { uHor: [.42, .42, .44], uMid: [.14, .24, .36], uZen: [.02, .07, .18], uGlow: [.75, .5, .32], uDeep: [.002, .022, .04], uBody: [.003, .055, .075], uThin: [.015, .15, .15] },
     land: [{ at: .08, dist: 580, w: 700, h: 24, color: 0x9c7a55, y: t => rough(t, 5) }, { at: -.24, dist: 520, w: 300, h: 34, color: 0x7d5a42, y: t => (t < .6 ? .8 : .5) + .08 * sin(t * 50) }] }, // falésias baixas
+  { id: 'nazare', name: 'Nazaré', place: 'Praia do Norte, Portugal', dir: 'dir', about: 'Onda gigante. Dropa e corre da espuma', size: '16 m', speed: 1.3,
+    wave: { h: 16, hollow: .3, wide: 1, len: 2.4 }, sun: [.6, .36, -.7], cloud: .78, sunColor: 0xffe6c8,
+    color: { uHor: [.62, .64, .66], uMid: [.26, .38, .52], uZen: [.05, .13, .30], uGlow: [.8, .62, .42], uDeep: [.004, .035, .06], uBody: [.008, .095, .135], uThin: [.04, .25, .26] },
+    land: [{ at: .16, dist: 640, w: 700, h: 58, color: 0x6e6f62, y: t => .7 * rough(t, 3) }, // falésia do Sítio, com o forte e o farol na ponta
+      { at: -.2, dist: 520, w: 330, h: 92, color: 0x8a7258, y: t => t < .72 ? .74 + .05 * sin(t * 37) + .03 * sin(t * 90) : .74 * pow(max(0, (1 - t) / .28), .55) }, { at: -.225, dist: 514, w: 26, h: 78, color: 0xd9c9a8, y: () => .95 }, { at: -.225, dist: 510, w: 4, h: 87, color: 0xc8402f, y: () => 1 }] },
   { id: 'pontanegra', name: 'Ponta Negra', place: 'Natal, Rio Grande do Norte', dir: 'esq', about: 'Marola de beach break, bora brincar', size: '1,2 m', speed: .84,
     wave: { h: 2.2, hollow: .05, wide: .95, len: 1.2 }, sun: [.62, .5, -.6], cloud: .4, sunColor: 0xfff0d0,
     color: { ...DAY, uHor: [.60, .68, .70], uDeep: [.008, .12, .15], uBody: [.014, .30, .30], uThin: [.16, .66, .48] },
@@ -39,7 +44,7 @@ export const SPOTS = [
     land: [{ at: -.1, dist: 660, w: 620, h: 60, color: 0x6d7f86, y: t => rough(t, 6) }, // morro da igreja
       { at: -.24, dist: 520, w: 130, h: 34, color: 0x4b6148, y: t => bump(t, .5, .3, 3) * .62 }, { at: -.24, dist: 515, w: 15, h: 33, color: 0xf6efe2, y: t => t > .3 && t < .5 ? 1 : .84 }] },
   { id: 'jbay', name: 'Jeffreys Bay', place: 'África do Sul', dir: 'dir', about: 'A direita dos sonhos', size: '3,5 m', speed: 1.08,
-    wave: { h: 3.6, hollow: 1, wide: .92, len: 1.35 }, sun: [.6, .22, -.75], cloud: .35, sunColor: 0xffc890,
+    wave: { h: 3.6, hollow: 1, wide: .84, len: 1.35 }, sun: [.6, .22, -.75], cloud: .35, sunColor: 0xffc890,
     color: { ...GOLD, uHor: [.92, .46, .30], uDeep: [.004, .06, .12], uBody: [.006, .19, .27], uThin: [.08, .54, .50] },
     land: [{ at: .2, dist: 580, w: 640, h: 26, color: 0x8a7457, y: t => rough(t, 2) }, { at: -.2, dist: 680, w: 520, h: 62, color: 0x7d7480, y: t => rough(t * .7, 5) }] },
   { id: 'chicama', name: 'Chicama', place: 'Puerto Malabrigo, Peru', dir: 'esq', about: 'Onda sem fim, boa pra pegar a manha', size: '2,4 m', speed: .86,

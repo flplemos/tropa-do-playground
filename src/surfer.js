@@ -394,6 +394,10 @@ export class Surfer {
       const pole = isF ? mixv(toe, .84, F, .62, U, .12) : mixv(toe, .94 - .5 * dkB, F, .42 + .6 * dkB, U, .32 - .97 * dkB), fd = mixv(toe, 1, F, isF ? .8 : .1), fu = BU.clone();
       if (sup) { pole.lerp(mixv(BU, -1), sup); fd.lerp(mixv(F, -1, BU, -.4), sup); fu.lerp(mixv(BU, -1, F, .4), sup); } // pernas juntas, joelho para a prancha e ponta do pé esticada
       this.joint(hip, foot, LEN.thigh * hk, LEN.shin * hk, pole, e);
+      if (sg > 0 && tb > .01) { // tubo de frente: o tornozelo tem limite. Se a canela ia deitar no deck, o joelho sai para fora da parede
+        const k = tb * THREE.MathUtils.smoothstep(.55 - o3.subVectors(e, foot).normalize().dot(BU), 0, .5);
+        if (k > .001) { pole.normalize().lerp(mixv(BU, .85, F, isF ? .5 : .12, toe, .75).normalize(), k).normalize(); this.joint(hip, foot, LEN.thigh * hk, LEN.shin * hk, pole, e); pole.lerp(mixv(e, 1, hip, -.5, foot, -.5).normalize(), Math.min(1, k * 3)).normalize(); } // coxa e canela giram juntas, na direção da dobra, sem torcer o joelho
+      }
       this.bone('thigh' + n, hip, mixv(e, 1, hip, -1), pole); this.bone('shin' + n, e, mixv(foot, 1, e, -1), pole);
       this.bone('foot' + n, foot, fd, fu); this.kn[n].copy(e);
       // braços: alvo da mão no referencial do peito (para fora, para cima, para a frente), com transição suave

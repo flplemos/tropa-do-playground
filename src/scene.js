@@ -1,6 +1,6 @@
 // Céu, água, ilhas e a textura de ruído que dá detalhe a tudo.
 import * as THREE from 'three';
-import { buildGeometry, setWave, H } from './wave.js';
+import { buildGeometry, setWave, setPlan, sec, H, EDGES, SOFT } from './wave.js';
 
 export const SUN = new THREE.Vector3(.62, .3, -.72).normalize();
 export const TILE = 240; // tudo que rola na água repete a cada 240 m
@@ -45,6 +45,7 @@ export const shared = {
   uH: { value: 4.2 }, uHor: { value: new THREE.Color() }, uMid: { value: new THREE.Color() }, uZen: { value: new THREE.Color() }, uGlow: { value: new THREE.Color() },
   uDeep: { value: new THREE.Color() }, uBody: { value: new THREE.Color() }, uThin: { value: new THREE.Color() }, uCloud: { value: .5 }, uGlass: { value: 0 }, // 1 = terral, água lisa
   uCap: { value: Array.from({ length: 18 }, () => new THREE.Vector4(0, -99, 0, 0)) }, uCapC: { value: new THREE.Vector4() }, uK: { value: new THREE.Vector3(0, 1, 0) }, // corpo e prancha de quem joga, para a sombra
+  uE: { value: sec.e }, uDm: { value: sec.d }, uM0: { value: .5 }, // seções da onda (wave.js)
   uFr: { value: Array.from({ length: 5 }, () => new THREE.Vector4()) }, // amigos: sombra simples (w = força)
 };
 
@@ -75,12 +76,15 @@ vec3 sky(vec3 d){
 }`;
 
 const waterVS = /* glsl */`
-attribute vec4 aData; varying vec4 vD; varying vec3 vP,vN; uniform vec2 uScroll; uniform sampler2D tN; uniform float uH;
+attribute vec4 aData,aDataB; attribute vec3 positionB,normalB; uniform float uE[${EDGES}],uDm[${EDGES}],uM0; varying vec4 vD; varying vec3 vP,vN; uniform vec2 uScroll; uniform sampler2D tN; uniform float uH;
 void main(){
-  vD=aData; vN=normal; vec3 p=position;
-  vec2 w=vec2(p.x,aData.x)+uScroll;
+  float m=uM0, dm=0.; // mistura parede aberta e seção cavada, a mesma conta da física
+  for(int i=0;i<${EDGES};i++){ float t=clamp((position.x-uE[i])/${(2 * SOFT).toFixed(1)}+.5,0.,1.); m+=uDm[i]*t*t*(3.-2.*t); dm+=uDm[i]*6.*t*(1.-t)/${(2 * SOFT).toFixed(1)}; }
+  vec4 D=mix(aData,aDataB,m); vec3 p=mix(position,positionB,m), N=mix(normal,normalB,m); N.x-=dot(N,positionB-position)*dm; N=normalize(N);
+  vD=D; vN=N;
+  vec2 w=vec2(p.x,D.x)+uScroll;
   float n=texture2D(tN,w/6.).r*.6+texture2D(tN,w/2.4).r*.4;
-  p+=normal*(n-.35)*smoothstep(.45,1.,aData.y)*1.15*max(1.,uH*.16)*(1.-.9*smoothstep(.2,.7,aData.z));
+  p+=N*(n-.35)*smoothstep(.45,1.,D.y)*1.15*max(1.,uH*.16)*(1.-.9*smoothstep(.2,.7,D.z));
   vP=p; gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
 }`;
 const waterFS = /* glsl */`
@@ -165,7 +169,7 @@ export function buildScene(scene) {
   const fill = new THREE.DirectionalLight(0xdcecff, 1.5); fill.position.set(-20, 18, 30); scene.add(fill);
 
   function setSpot(sp) {
-    setWave(sp.wave); water.geometry.dispose(); water.geometry = buildGeometry();
+    setWave(sp.wave); setPlan(sp.plan); water.geometry.dispose(); water.geometry = buildGeometry();
     shared.uH.value = H; shared.uCloud.value = sp.cloud ?? .5; shared.uGlass.value = sp.glass || 0;
     SUN.set(...sp.sun).normalize(); sun.position.copy(SUN).multiplyScalar(50); sun.color.set(sp.sunColor || 0xffd9b0);
     for (const k of ['uHor', 'uMid', 'uZen', 'uGlow', 'uDeep', 'uBody', 'uThin']) shared[k].value.setRGB(...sp.color[k]);

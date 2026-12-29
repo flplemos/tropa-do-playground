@@ -7,7 +7,7 @@ export const STEP = 50; // de quanto em quanto tempo cada um manda a posição (
 
 // a posição já é medida a partir de onde a onda quebra, então vale igual para todo mundo
 export const pack = (r, score, away) => [Math.round(performance.now()), ...[r.pos, r.fwd, r.up].flatMap(v => [r3(v.x), r3(v.y), r3(v.z)]), r3(r.crouch), r3(r.turn), r3(r.slide), r3(r.pose), r3(r.nosing ? r.bal : r.grab), r3(r.air),
-  (r.inTube ? 1 : 0) | (r.state === 'fall' ? 2 : 0) | ({ 'Método': 4, 'Double Grab': 16, Superman: 32 }[r.grabKind] || 0) | (away ? 8 : 0) | (r.nosing ? 64 : 0) | (r.stand ? 128 : 0) | (r.hit ? 256 : 0) | (r.ten ? 512 : 0), Math.round(score)];
+  (r.inTube ? 1 : 0) | (r.state === 'fall' ? 2 : 0) | ({ 'Slob': 4, 'Double Grab': 16, Superman: 32 }[r.grabKind] || 0) | (away ? 8 : 0) | (r.nosing ? 64 : 0) | (r.stand ? 128 : 0) | (r.hit ? 256 : 0) | (r.ten ? 512 : 0) | (r.duck ? 2048 : 0), Math.round(score)];
 
 export class Friend {
   constructor(scene, labels, p) {
@@ -33,8 +33,8 @@ export class Friend {
     _t.set(A[1] + (B[1] - A[1]) * far, A[2] + (B[2] - A[2]) * far, A[3] + (B[3] - A[3]) * far); // se faltar pacote, continua na mesma direção por um instante
     if (this.wasDown || s.pos.distanceToSquared(_t) > 9) s.pos.copy(_t); else s.pos.lerp(_t, 1 - Math.exp(-dt * 28));
     s.fwd.set(m(4), m(5), m(6)); s.up.set(m(7), m(8), m(9)); if (s.fwd.lengthSq() < .01) s.fwd.set(1, 0, 0); s.fwd.normalize(); s.up.normalize();
-    s.crouch = m(10); s.turn = m(11); s.slide = m(12); s.pose = m(13); s.grab = m(14); s.air = m(15); s.inTube = !!(A[16] & 1); s.grabKind = A[16] & 32 ? 'Superman' : A[16] & 16 ? 'Double Grab' : A[16] & 4 ? 'Método' : 'Indy';
-    s.nosing = !!(A[16] & 64); s.ten = !!(A[16] & 512); s.bal = s.nosing ? s.grab : 0; if (s.nosing) s.grab = 0; s.stand = !!(A[16] & 128); s.hit = !!(A[16] & 256); const down = !!(A[16] & 2); s.snap = this.wasDown || (s.state === 'fall' && !down); s.state = down ? 'fall' : 'surf'; if (s.snap) s.pos.copy(_t); this.wasDown = false;
+    s.crouch = m(10); s.turn = m(11); s.slide = m(12); s.pose = m(13); s.grab = m(14); s.air = m(15); s.inTube = !!(A[16] & 1); s.grabKind = A[16] & 32 ? 'Superman' : A[16] & 16 ? 'Double Grab' : A[16] & 4 ? 'Slob' : 'Indy';
+    s.nosing = !!(A[16] & 64); s.ten = !!(A[16] & 512); s.bal = s.nosing ? s.grab : 0; if (s.nosing) s.grab = 0; s.stand = !!(A[16] & 128); s.hit = !!(A[16] & 256); s.duck = !!(A[16] & 2048); const down = !!(A[16] & 2); s.snap = this.wasDown || (s.state === 'fall' && !down); s.state = down ? 'fall' : 'surf'; if (s.snap) s.pos.copy(_t); this.wasDown = false;
     const near = Math.min((s.pos.distanceTo(me) - .7) / 1.5, (s.pos.distanceTo(cam.position) - 1.6) / 1.6), goal = Math.min(1, Math.max(.16, near));
     this.alpha += (goal - this.alpha) * (1 - Math.exp(-dt * 7)); for (const x of this.mats) x.opacity = this.alpha;
     g.visible = true; this.surfer.update(dt, s); if (!down && s.air < .05 && s.pos.distanceToSquared(cam.position) > 4) spray.carve(s.pos, s.fwd, this.surfer.R, s.up, s.turn, Math.min(.3, Math.max(0, Math.abs(s.turn) - .15)) + (s.turn > 0 ? Math.max(0, s.slide - .3) * 2.4 : 0) * this.surfer.bd.water, dt, q * .5, this.id);

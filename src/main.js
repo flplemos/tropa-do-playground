@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { point, H, ss, FLOW } from './wave.js';
+import { point, H, ss, FLOW, sec, setSections, hollowAt } from './wave.js';
 import { buildScene, shared, TILE } from './scene.js';
 import { Surfer, LOOKS, DEFAULT } from './surfer.js';
 import { Spray, Trail } from './effects.js';
@@ -44,7 +44,7 @@ function adapt(ms) {
 }
 
 // ---------- estado ----------
-let playing = false, paused = false, scroll = 0, time = 0, vb = 8.6, flash = 0, shake = 0, tubeCam = 0, camInit = true, orbit = 0, tab = 'pico';
+let playing = false, paused = false, scroll = 0, road = Math.random() * 600, time = 0, vb = 8.6, flash = 0, shake = 0, tubeCam = 0, camInit = true, orbit = 0, tab = 'pico';
 let frames = 0, fpsNow = 0, fpsAt = performance.now(); // quadros desenhados de verdade no último segundo
 setInterval(() => { const n = performance.now(); fpsNow = Math.round(frames * 1000 / (n - fpsAt)); frames = 0; fpsAt = n; }, 1000);
 let heat = false, count = 0, place = 0; // bateria com a galera
@@ -54,9 +54,9 @@ const mirror = () => spot.dir === 'dir';
 const say = (t, s = '', big) => { if (!playing) return; msg.replaceChildren(el('b', '', t), el('span', '', s)); msg.classList.toggle('big', !!big); msg.classList.remove('go'); void msg.offsetWidth; msg.classList.add('go'); };
 
 const frontOf = l => (l.stance === 'goofy') === (spot.dir === 'esq') ? 1 : -1; // de frente ou de costas para a onda
-function applyLook() { keep(); ride.bd = BOARDS[look.board]; body.classList.toggle('nose', !!ride.bd.nose); surfer.setLook(look); surfer.front = frontOf(look); store(); room.sendLook(look); }
+function applyLook() { keep(); ride.bd = BOARDS[look.board]; body.classList.toggle('nose', !!ride.bd.nose); surfer.setLook(look); surfer.front = ride.front = frontOf(look); store(); room.sendLook(look); }
 function setSpot(s) {
-  spot = s; world.setSpot(s); ride.hollow = s.wave.hollow > .5; ride.reset(); trail.clear(); camInit = true; flash = .5;
+  spot = s; world.setSpot(s); wave(0); ride.reset(); trail.clear(); camInit = true; flash = .5;
   $('c').style.transform = mirror() ? 'scaleX(-1)' : ''; MIRROR.value = mirror() ? 1 : 0; body.classList.toggle('direita', mirror()); applyLook(); frameMenu();
 }
 
@@ -66,6 +66,23 @@ const friends = new Map(), feed = new Map(), room = new Room({
   fps: () => fpsNow, joined: name => { if (!playing) status(`${name} entrou na sala.`); }, lost: code => comeBack(code),
   closed: text => { if (heat) menu(); body.classList.remove('ended'); if (text) { showTab('galera'); status(text); } },
 }, l => cleanLook(l));
+
+// ---------- o fundo do pico: na bateria sai do relógio da sala, para a galera pegar a mesma seção ----------
+let told = '';
+function wave(dt) {
+  road += 8.6 * spot.speed * dt; let s = road; if (heat) { let h = 0; for (const c of room.code) h = (h * 31 + c.charCodeAt(0)) % 600; s = h + 8.6 * spot.speed * Math.max(0, room.gone); }
+  setSections(s); shared.uM0.value = sec.m0; ride.hollow = hollowAt(Math.min(12, ride.u)) > .55;
+}
+const SEA = { T: ['Vai rodar!', 'Parede em pé!'], F: ['Vai fechar, acelera!', 'Vai fechar, acelera!'], P: ['Abriu a parede', 'Abriu a parede'] };
+function readSea() { // avisa pouco antes de a seção chegar
+  const near = playing && ride.state !== 'fall' && sec.gap < 15 && SEA[sec.next] ? sec.next : '', e = $('sea'); if (near === told) return; told = near;
+  if (near) { e.textContent = SEA[near][hollowAt(sec.gap + 16) > .55 ? 0 : 1]; e.className = near + ' on'; } else e.classList.remove('on');
+}
+function wetLens(n) { // água na lente
+  if (calm || !playing) return; const l = $('lens'), R = Math.random;
+  l.style.background = Array.from({ length: n }, () => { const r = 3 + R() * R() * 22; return `radial-gradient(circle at ${(R() * 100).toFixed(1)}% ${(R() * 100).toFixed(1)}%,#ffffff55 0,#e8fbff2e ${(r * .7).toFixed(1)}px,#ffffff66 ${(r * .92).toFixed(1)}px,#fff0 ${r.toFixed(1)}px)`; }).join(',');
+  l.classList.remove('go'); void l.offsetWidth; l.classList.add('go');
+}
 
 const closeUp = () => tab === 'surfista' || tab === 'prancha';
 const auto = { steer: 0, brake: false };
@@ -87,40 +104,39 @@ function flyPoints(pts) { // o valor sai do nome da manobra e voa até o placar
   f.animate([{ transform: `translate(${x0}px,${y0}px) scale(.7)`, opacity: 0 }, { transform: `translate(${x0}px,${y0 + 6}px) scale(1.15)`, opacity: 1, offset: .22 }, { transform: `translate(${x0}px,${y0 + 6}px) scale(1)`, opacity: 1, offset: .42, easing: 'cubic-bezier(.5,0,.8,.5)' }, { transform: `translate(${x1}px,${y1}px) scale(.6)`, opacity: .3 }], { duration: 820 }).onfinish = () => { f.remove(); pop(); };
 }
 const CALLS = {
-  strong: ['Que pressão!', 'Moeu o lip!', 'Jogou água pra todo lado!', 'Surf de gente grande!'], air: ['Tá voando!', 'Decolou!', 'Aterrissou limpo!'], tube: ['Saiu seco!', 'Tubaço!', 'Visão de dentro!'], sup: ['Já era, esquece!', 'É um pássaro? É um avião?', 'Voou de verdade!'], club: ['Rodou no lip!', 'Batida rodando, tá irado!'], grab: ['Que grab!', 'Segurou bonito!', 'Mão na borda, estilo puro!'], float: ['Por cima de tudo!', 'Passou voando no lip!'], round: ['Linha clássica!', 'Desenhou bonito!'], nose: ['Classe pura!', 'Dançou até o bico!'],
-  streak: { 3: 'Tá quebrando!', 5: 'Destruindo a onda!', 7: 'Ninguém segura!', 10: 'Surf de outro planeta!' },
+  strong: ['Que pancada!', 'Destruiu o lip!', 'Abriu o leque!', 'Só na pressão!', 'Jogou água no outside!'], air: ['Voou alto, brother!', 'Decolou!', 'Pousou na base!'], tube: ['Saiu seco!', 'Que canudo!', 'Tubão, moleque!', 'Botou pra dentro!'], sup: ['Já era, esquece!', 'É um pássaro? É um avião?', 'Sinistro!'], grab: ['Que grab!', 'Mão na borda, estilo puro!', 'Estilo de sobra!'], float: ['Passou por cima da espuma!', 'Surfou o lip!'], round: ['Linha clássica!', 'Fechou o oito!'], nose: ['Classe pura!', 'Dedinhos no bico!'],
+  streak: { 3: 'Tá quebrando!', 5: 'Amassando a onda!', 7: 'Ninguém segura!', 10: 'Nota dez, juizada de pé!' },
 };
 function trick(t, r) {
   const rep = combo.slice(-3).filter(n => n === t.name).length; combo.push(t.name); comboT = COMBO; // repetir a mesma manobra vale menos
   const pts = Math.max(10, Math.round(t.pts / (1 + rep * .5) * mult() / 10) * 10); addScore(pts);
   say(t.name, combo.length > 1 ? multTxt() : '', t.strong); flyPoints(pts);
   const st = CALLS.streak[combo.length];
-  if (st) hype(st); else if (/Superman/.test(t.name)) hype(pick(CALLS.sup)); else if (/Indy|Método|Double/.test(t.name)) hype(pick(CALLS.grab)); else if (t.name === '360') hype(pick(CALLS.club)); else if (/^Aéreo|Rotation|Alley/.test(t.name)) hype(pick(CALLS.air)); else if (t.name === 'Floater') hype(pick(CALLS.float)); else if (/^Tubo/.test(t.name)) hype(pick(CALLS.tube)); else if (/^Hang/.test(t.name)) hype(pick(CALLS.nose)); else if (/Roundhouse/.test(t.name)) hype(pick(CALLS.round)); else if (t.strong) hype(pick(CALLS.strong));
+  if (st) hype(st); else if (/Superman/.test(t.name)) hype(pick(CALLS.sup)); else if (/Indy|Método|Double/.test(t.name)) hype(pick(CALLS.grab)); else if (/^Aéreo|Rotation|Alley/.test(t.name)) hype(pick(CALLS.air)); else if (t.name === 'Floater') hype(pick(CALLS.float)); else if (/^Tubo/.test(t.name)) hype(pick(CALLS.tube)); else if (/^Hang/.test(t.name)) hype(pick(CALLS.nose)); else if (/Roundhouse/.test(t.name)) hype(pick(CALLS.round)); else if (t.strong) hype(pick(CALLS.strong));
 }
 function milestones() { // comemora marcas redondas e recorde
-  const old = best[spot.id] || 0; if (!beat && old > 0 && score > old) { beat = true; hype('Sua melhor sessão nesse pico!'); return; }
+  const old = best[spot.id] || 0; if (!beat && old > 0 && score > old) { beat = true; hype('Melhor queda da vida nesse pico!'); return; }
   const next = [2000, 5000, 10000, 20000, 35000, 50000, 75000, 100000][mark]; if (next && score >= next) { mark++; hype(`Passou dos ${next / 1000} mil!`); }
 }
-const REASON = { lip: ['O lip te amassou', 'O lip caiu na cabeça'], foam: ['A espuma te engoliu', 'Ficou pra trás'], spin: ['Voltou torto', 'Faltou completar o giro'], nose: ['Perdeu o equilíbrio no bico', 'O bico te jogou na água'] };
+const REASON = { lip: ['Tomou o lip na cabeça', 'O lip te amassou'], foam: ['A espuma te engoliu', 'Ficou pra trás e tomou caldo'], spin: ['Voltou torto', 'Faltou giro'], nose: ['Escorregou do bico', 'Embicou o pranchão'] };
 function onEvent(e, r) {
   if (e === 'launch') { spray.burst(r.pos, 8, 1.6, { x: -3, y: 2.4, z: -1 }); splash(.35); }
   if (e === 'float') { spray.burst(r.pos, 10, 1.4, { x: -4, y: 2, z: 1 }); splash(.4); }
-  if (e === 'spin') { spray.burst(r.pos, 12, 1.8, { x: -5, y: 2.6, z: -1 }); splash(.4); shake = Math.max(shake, .08); }
   if (e === 'hit') { spray.blast(tmp.copy(r.pos).addScaledVector(r.fwd, -.5), Math.min(1.15, r.power * r.bd.water), { x: -4 - r.fwd.x * 2, z: 1.5 }, quality); splash(.25 + r.power * .75); shake = Math.max(shake, r.power * .4); }
   if (e === 'drop') splash(.4);
-  if (e === 'splat') { spray.burst(tmp.copy(r.pos).addScaledVector(r.fwd, -.8), 80, 3.4, { x: -6, y: 4.5, z: 2.5 }); shake = .5; splash(1); }
+  if (e === 'splat') { wetLens(9); spray.burst(tmp.copy(r.pos).addScaledVector(r.fwd, -.8), 80, 3.4, { x: -6, y: 4.5, z: 2.5 }); shake = .5; splash(1); }
   if (e === 'land') { spray.burst(r.pos, 16, 1.6, { x: -4, y: 1.8, z: 1 }); shake = .2; splash(.6); }
   if (e === 'bottom') { splash(.12 + r.bt * .15); }
   if (e === 'trick') {
-    const t = r.trick; if (playing && (!heat || (!warming() && !room.over))) { trick(t, r); if (heat) room.sendTrick(t.name, t.pts); }
-    if (/Snap|Rasgada|Cutback$|^360/.test(t.name)) { spray.blast(tmp.copy(r.pos).addScaledVector(r.fwd, -.6), Math.min(1.15, t.power * r.bd.water), { x: -4.5 - r.fwd.x * 2.5, z: -r.fwd.z * 3 }, quality); splash(.25 + t.power * .75); shake = Math.max(shake, t.power * .36); }
+    const t = r.trick; if (/^Tubo/.test(t.name)) wetLens(14); else if (t.strong) wetLens(6); if (playing && (!heat || (!warming() && !room.over))) { trick(t, r); if (heat) room.sendTrick(t.name, t.pts); }
+    if (/Snap|Rasgada|Cutback$/.test(t.name)) { spray.blast(tmp.copy(r.pos).addScaledVector(r.fwd, -.6), Math.min(1.15, t.power * r.bd.water), { x: -4.5 - r.fwd.x * 2.5, z: -r.fwd.z * 3 }, quality); splash(.25 + t.power * .75); shake = Math.max(shake, t.power * .36); }
   }
   if (e === 'fall') { spray.burst(r.pos, 26, 2.4, { x: -4, y: 2.6, z: 1 }); shake = .5; splash(.7); say('Vaca!', pick(REASON[r.why])); combo = []; saveBest(); }
 }
 
 function tick(dt, inp) {
   dt = Math.max(0, dt); if (!dt) return;
-  time += dt; vb = spot.speed * (8.6 + Math.sin(time * .23) * .9 + Math.sin(time * .61) * .5 + (playing ? Math.min(1.4, ride.time * .012) : 0)); scroll += vb * dt;
+  time += dt; wave(dt); vb = sec.v * spot.speed * (8.6 + Math.sin(time * .23) * .9 + Math.sin(time * .61) * .5 + (playing ? Math.min(1.4, ride.time * .012) : 0)); scroll += vb * dt;
   shared.uTime.value = time % 2000; shared.uScroll.value.set(scroll % TILE, (time * FLOW) % TILE);
   const r = ride; r.step(dt, inp, vb); for (const e of [...r.events]) onEvent(e, r);
   if (playing) {
@@ -139,8 +155,12 @@ function tick(dt, inp) {
     const sp = Math.max(.35, (r.v - 3) / 9), edge = Math.max(0, Math.abs(r.turn) - .15) + r.slide * 1.5, full = edge * sp * (1 + .45 * r.bt) * r.bd.water, x = Math.min(1, Math.max(0, (r.force() - .4) / .4)), force = Math.min(3, Math.min(.3, full) + (r.turn > 0 ? full * x * x * (3 - 2 * x) : 0));
     spray.carve(r.pos, r.fwd, surfer.R, r.up, r.turn, force, dt, quality);
   }
+  if (r.duck && r.front > 0 && surfer.touch > .7) for (let n = spray.rate('hand', 55 * quality, dt); n-- > 0;) { const h = surfer.jp.wriL; spray.emit(h.x, h.y, h.z, -2 - Math.random() * 3, .6 + Math.random() * 2, .4 + Math.random() * 1.6, .04 + Math.random() * .14, .3 + Math.random() * .3, .8, 1.2, 9); } // a mão risca a parede
   if (r.state === 'float' && !r.drop) for (let n = spray.rate('float', 70 * quality, dt); n-- > 0;) spray.emit(r.pos.x - .7, r.pos.y + .05, r.pos.z + (Math.random() - .5) * .5, -5, 1 + Math.random() * 2, (Math.random() - .3) * 3, .1 + Math.random() * .3, .6, .7, 1.8, 8);
-  spray.ambient(dt, quality); spray.update(dt); camera(dt); mix(r, !playing);
+  const fast = playing && !r.inTube && r.state === 'surf' ? ss(10, 18, r.v) : 0; // pingos passando do lado quando a prancha dispara
+  if (fast && !calm) for (let n = spray.rate('fast', 70 * fast * quality, dt); n-- > 0;) spray.emit(r.pos.x + 3 + Math.random() * 9, Math.max(.3, r.pos.y + (Math.random() - .4) * 2.4), r.pos.z + .6 + Math.random() * 3.2, -vb - 5 - r.v * .5, .4 + Math.random(), .3, .03 + Math.random() * .05, .9, .55, .2, 3);
+  if (r.state !== 'fall') { const f = spray.pierce(dt, surfer.board.position, surfer.F, surfer.R, surfer.bd.len * .92, quality); if (f) splash(.2 + f * .35); } // furou o lip, espirra
+  readSea(); spray.ambient(dt, quality); spray.update(dt); camera(dt); mix(r, !playing);
   flash = Math.max(0, flash - dt * 1.8); shake = Math.max(0, shake - dt);
 }
 
@@ -160,7 +180,8 @@ function camera(dt) {
     const deep = ss(9, 1, r.u), back = 1 + narrow * .45;
     want.set(r.pos.x + (-6.4 + deep * 4.6) * back, Math.max(1.5, r.pos.y * .72 + 2.1), r.pos.z * .55 + 7.3 * back + deep * 1.6); wl.set(r.pos.x + 1.5 - deep * .5, r.pos.y * .8 + .75, r.pos.z - .5);
     if (tubeCam > .002) { const cu = Math.max(r.u - 4.1, -11), lip = point(cu, 8, tmp).z, wall = point(cu, 11.5, tmp).z; tmp.set(cu, H * .40, wall + (lip - wall) * .45); want.lerp(tmp, tubeCam); /* no meio do vão, seja o tubo largo ou apertado */ tmp.set(r.pos.x + 3, r.pos.y + .75, r.pos.z + .5); wl.lerp(tmp, tubeCam); }
-    fov = 53 + narrow * 14 + Math.max(0, r.v - 11) + tubeCam * 14;
+    const fast = ss(10, 20, r.v) * (1 - tubeCam); want.x -= .9 * fast; want.y -= .55 * fast; // disparou: a câmera fica para trás, desce e abre
+    fov = 53 + narrow * 14 + Math.min(16, Math.max(0, r.v - 10) * 1.45) * (1 - narrow * .35) + tubeCam * 14;
   }
   if (H > 6 && playing) { const g = Math.min(1, (H - 6) / 8); want.x -= 5 * g; want.y += (r.pos.y * .2 + 1.6) * g; want.z += (r.pos.z * .4 + 8) * g; fov += 5 * g; } // onda gigante: a câmera abre para caber a parede
   camP.lerp(want, camInit ? 1 : 1 - Math.exp(-dt * kp)); lookP.lerp(wl, camInit ? 1 : 1 - Math.exp(-dt * kl));
@@ -182,7 +203,7 @@ function hud() {
   $('tube').classList.toggle('show', ride.inTube && ride.tube > .3); $('tube').classList.toggle('risk', ride.hang > .08 || ride.lipT > .04); $('tubeT').textContent = ride.tube.toFixed(1).replace('.', ','); $('tubeM').textContent = '×' + (ride.tubeRate / 120).toFixed(1).replace('.', ',');
   const txt = combo.length > 1 ? combo.slice(-4).join(' + ') + '  ' + multTxt() : ''; if ($('combo').textContent !== txt) $('combo').textContent = txt;
   const nose = ride.noseT > 0 && ride.state === 'surf'; $('bal').classList.toggle('show', nose); if (nose) { const b = ride.bal * (mirror() ? -1 : 1); $('balM').style.transform = `translateX(${(b * 78).toFixed(1)}px)`; $('bal').classList.toggle('risk', Math.abs(b) > .6); $('balT').textContent = (ride.ten ? 'Hang Ten ' : 'Hang Five ') + ride.noseT.toFixed(1).replace('.', ',') + ' s'; }
-  const gl = ride.state === 'air' ? 'Grab' : ride.inTube ? 'Em pé' : '360'; if ($('bGrab').dataset.k !== gl + look.board) { $('bGrab').dataset.k = gl + look.board; $('bGrab').textContent = gl === '360' && ride.bd.nose ? 'Bico' : gl; $('bDown').textContent = gl === 'Grab' ? 'Método' : gl === 'Em pé' ? 'Agachar' : 'Atrasar'; }
+  const gl = ride.state === 'air' ? 'Grab' : ride.inTube ? 'Em pé' : ride.bd.nose ? 'Bico' : 'Grab'; $('bGrab').classList.toggle('off', gl === 'Grab' && ride.state !== 'air'); if ($('bGrab').dataset.k !== gl + ride.state) { $('bGrab').dataset.k = gl + ride.state; $('bGrab').textContent = gl; $('bDown').textContent = ride.state === 'air' ? 'Slob' : 'Atrasar'; }
   $('flash').style.opacity = flash;
 }
 
@@ -193,21 +214,21 @@ function setPause(v) { paused = v; if (v) saveBest(); body.classList.toggle('pau
 $('play').onclick = () => !room.on ? start() : room.live ? enterHeat(false) : room.go(); $('resume').onclick = () => { setPause(false); document.activeElement?.blur(); }; $('pause').onclick = () => setPause(true); $('quit').onclick = () => { const h = heat; menu(); if (h) showTab('galera'); };
 // ---------- guia de comandos: [manobra, no PC, no celular, dica]
 const GUIDE = [
-  ['Virar', '[←] [→]', 'Arrasta o polegar do lado esquerdo', 'Vai no lip e volta na base: é isso que dá velocidade.'],
-  ['Atrasar pra entubar', 'Segura [↓]', 'Segura [Atrasar]', 'Freia a prancha e espera o lip te cobrir.'],
+  ['Ler a onda', 'Fica de olho na parede lá na frente', 'Fica de olho na parede lá na frente', 'Se levantar e cavar, atrasa e entuba. Se abrir, solta as manobras. Se for fechar, acelera e passa a seção.'],
+  ['Virar', '[←] [→]', 'Arrasta o polegar do lado esquerdo', 'Cava na base, sobe no lip e desce de novo: é isso que dá embalo.'],
+  ['Atrasar pra entubar', 'Segura [↓]', 'Segura [Atrasar]', 'Segura a prancha e espera o lip te cobrir.'],
   ['Em pé no tubo', 'Dentro do tubo, segura [↑]', 'Dentro do tubo, segura [Em pé]', 'Vale mais, mas o lip pega mais fácil. Quanto mais fundo, mais pontos.'],
-  ['Agachar no tubo', 'Dentro do tubo, segura [↓]', 'Dentro do tubo, segura [Agachar]', 'Mais seguro e te deixa mais fundo, mas vale menos que em pé.'],
-  ['Batida', 'Sobe reto e vira quando chegar no lip', 'Sobe reto e vira quando chegar no lip', 'A prancha passa do lip e volta de bico pra baixo.'],
-  ['Rasgada', 'Curva forte no alto da parede', 'Curva forte no alto da parede', 'Vira antes de encostar no lip.'],
+  ['Atrasar no tubo', 'Dentro do tubo, segura [↓]', 'Dentro do tubo, segura [Atrasar]', 'De front encosta a mão na parede, de back segura a borda. Te deixa mais fundo; solta antes de a espuma te pegar.'],
+  ['Batida', 'Sobe reto e vira um pouco antes do lip', 'Sobe reto e vira um pouco antes do lip', 'A prancha passa do lip e volta de bico pra baixo.'],
+  ['Rasgada', 'Crava a borda no alto da parede', 'Crava a borda no alto da parede', 'Vira antes de encostar no lip e joga água.'],
   ['Cutback Roundhouse', 'Lá na frente, vira de volta pra espuma e depois vira pro outro lado', 'Lá na frente, vira de volta pra espuma e depois vira pro outro lado', 'Fecha com uma batida na espuma.'],
-  ['360', 'Um toque no [↑]', 'Um toque no [360]', 'Tem que ser na hora, já pertinho do lip.'],
-  ['Hang Ten (só no longboard)', 'Na parede, segura [↑]', 'Na parede, segura [Bico]', 'Anda até o bico. Lá, vira pro lado contrário do marcador pra não cair. Solta pra voltar e ganhar os pontos. No long, um toque no mesmo botão faz o 360.'],
+  ['Hang Ten (só no longboard)', 'Na parede, segura [↑]', 'Na parede, segura [Bico]', 'Anda até o bico. Lá, vira pro lado contrário do marcador pra não cair. Solta pra voltar e ganhar os pontos.'],
   ['Floater', 'Só a direção', 'Só a direção', 'Chega no lip na diagonal, sem virar forte.'],
-  ['Aéreo', 'Só a direção', 'Só a direção', 'Sobe reto pro lip com bastante velocidade.'],
+  ['Aéreo', 'Só a direção', 'Só a direção', 'Chega voando no lip e passa direto, ou vira só em cima dele. Na diagonal sai mais fácil.'],
   ['Full Rotation e Alley-oop', 'No ar, [←] ou [→]', 'No ar, arrasta o polegar', 'Alley-oop é girando pro lado da espuma. Solta a tempo de pousar reto.'],
   ['Indy', 'No ar, segura [↑]', 'No ar, segura [Grab]', 'Mão de trás na borda.'],
-  ['Método', 'No ar, segura [↓]', 'No ar, segura [Método]', 'Mão da frente na borda.'],
-  ['Double Grab', 'No ar, [↓] [↓] e segura, ou [↑] e [↓] juntos', 'No ar, dois toques no [Método] e segura', 'As duas mãos na prancha.'],
+  ['Slob', 'No ar, segura [↓]', 'No ar, segura [Slob]', 'Mão da frente na borda, do lado dos dedos do pé.'],
+  ['Double Grab', 'No ar, [↓] [↓] e segura, ou [↑] e [↓] juntos', 'No ar, dois toques no [Slob] e segura', 'As duas mãos na prancha.'],
   ['Superman', 'No ar, [↑] [↑] e segura', 'No ar, dois toques no [Grab] e segura', 'Esticado não dá pra girar.'],
   ['Pausar', '[Esc] ou [P]', 'Botão no canto de cima', ''],
 ];
@@ -225,7 +246,7 @@ document.addEventListener('visibilitychange', () => { if (document.hidden && pla
 function spots() {
   $('spots').replaceChildren(...SPOTS.map(s => {
     const b = el('button', 'spot'); b.setAttribute('aria-pressed', s === spot); b.append(el('strong', '', s.name), el('span', '', s.place), el('em', '', `${s.dir === 'esq' ? 'Esquerda' : 'Direita'}, ${s.size}. ${s.about}`));
-    if (best[s.id]) b.append(el('i', '', 'Melhor sessão: ' + fmt(best[s.id]))); b.disabled = room.on && (!room.host || room.live); b.onclick = () => { if (s !== spot) setSpot(s); room.set('spot', s.id); spots(); pickHud(); if (picking) { showTab('galera'); return $('pickB').focus(); } $('spots').querySelector('[aria-pressed=true]').focus(); }; return b;
+    if (best[s.id]) b.append(el('i', '', 'Melhor queda: ' + fmt(best[s.id]))); b.disabled = room.on && (!room.host || room.live); b.onclick = () => { if (s !== spot) setSpot(s); room.set('spot', s.id); spots(); pickHud(); if (picking) { showTab('galera'); return $('pickB').focus(); } $('spots').querySelector('[aria-pressed=true]').focus(); }; return b;
   }));
 }
 function editor() {
@@ -377,4 +398,4 @@ galera(); { const c = cleanCode(new URLSearchParams(location.search).get('sala')
 { const g = renderer.getContext(), x = g.getExtension('WEBGL_debug_renderer_info'), name = x ? g.getParameter(x.UNMASKED_RENDERER_WEBGL) : '';
   if (/swiftshader|basic render|llvmpipe|software/i.test(name)) $('warn').textContent = 'Seu navegador tá sem aceleração de vídeo e o jogo vai travar. Liga a opção "Usar aceleração gráfica" nas configurações dele, em Sistema, e abre de novo.'; }
 // usado só nos testes
-window.__surf = { room, friends, rankHud, ride, tick, hud, pilot, renderer, cam, scene, surfer, start, menu, setSpot, SPOTS, look, applyLook, music, render: () => renderer.render(scene, cam), stats: () => ({ ema, pr, quality, vb, score, combo: combo.join('+'), tris: renderer.info.render.triangles }) };
+window.__surf = { road: v => { road = v; wave(0); }, room, friends, rankHud, ride, tick, hud, pilot, renderer, cam, scene, surfer, start, menu, setSpot, SPOTS, look, applyLook, music, render: () => renderer.render(scene, cam), stats: () => ({ ema, pr, quality, vb, score, combo: combo.join('+'), tris: renderer.info.render.triangles }) };

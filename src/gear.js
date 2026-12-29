@@ -5,13 +5,13 @@ import * as THREE from 'three';
 //   turn: quanto vira · resp: rapidez para responder · drag: quanto segura (menor = mais veloz) · pump: ganho no sobe e desce
 //   lift: velocidade que precisa para decolar · spin: giro · water: água que joga · pts: compensação nos pontos · nose: anda até o bico
 export const BOARDS = {
-  short: { name: 'Shortboard', size: "6'0", about: 'Leve e solta. Pra manobra forte e aéreo.', len: 1.9, wid: .243, fins: 3, pad: 1, turn: 1, resp: 1, drag: 1, pump: 1, lift: 1, spin: 1, water: 1, pts: 1,
+  short: { name: 'Shortboard', size: "6'0", about: 'Solta e afiada. Pra rasgar, bater e voar.', len: 1.9, wid: .243, fins: 3, pad: 1, turn: 1, resp: 1, drag: 1, pump: 1, lift: 1, spin: 1, water: 1, pts: 1,
     W: [[0, .13], [.03, .152], [.18, .205], [.42, .243], [.58, .243], [.76, .2], [.89, .122], [.97, .042], [1, .003]], bars: [3, 5, 5] },
-  fish: { name: 'Fish', size: "5'6", about: 'Curtinha e larga. Voa na parede e pega embalo fácil.', len: 1.72, wid: .264, fins: 2, pad: 1, turn: .95, resp: .9, drag: .82, pump: 1.2, lift: 1.06, spin: 1.05, water: .9, pts: 1,
+  fish: { name: 'Fish', size: "5'6", about: 'Curtinha e larga. Desembola na merreca e voa na parede.', len: 1.72, wid: .264, fins: 2, pad: 1, turn: .95, resp: .9, drag: .82, pump: 1.2, lift: 1.06, spin: 1.05, water: .9, pts: 1,
     W: [[0, .17], [.03, .192], [.18, .238], [.42, .264], [.58, .262], [.76, .224], [.89, .147], [.97, .056], [1, .003]], bars: [5, 4, 4] },
-  fun: { name: 'Funboard', size: "7'4", about: 'Meio termo: estável, desliza bem e ainda manobra.', len: 2.28, wid: .272, fins: 3, pad: 0, turn: .8, resp: .72, drag: .86, pump: .9, lift: 1.4, spin: .88, water: 1.15, pts: 1.08,
+  fun: { name: 'Funboard', size: "7'4", about: 'Rema fácil, desliza macio e ainda solta manobra.', len: 2.28, wid: .272, fins: 3, pad: 0, turn: .8, resp: .72, drag: .86, pump: .9, lift: 1.4, spin: .88, water: 1.15, pts: 1.08,
     W: [[0, .1], [.03, .14], [.18, .222], [.45, .272], [.6, .27], [.78, .232], [.91, .155], [.98, .065], [1, .003]], bars: [4, 3, 2] },
-  long: { name: 'Longboard', size: "9'1", about: 'Pesada, curva longa e muita água. Dá pra andar até o bico: Hang Ten!', len: 2.8, wid: .288, fins: 1, pad: 0, turn: .64, resp: .52, drag: .74, pump: .85, lift: 2.55, spin: .78, water: 1.35, pts: 1.18, nose: true,
+  long: { name: 'Longboard', size: "9'1", about: 'Pranchão clássico: curva longa, muita água e Hang Ten no bico.', len: 2.8, wid: .288, fins: 1, pad: 0, turn: .64, resp: .52, drag: .74, pump: .85, lift: 2.55, spin: .78, water: 1.35, pts: 1.18, nose: true,
     W: [[0, .12], [.03, .16], [.18, .242], [.45, .288], [.62, .286], [.8, .256], [.92, .182], [.98, .088], [1, .003]], bars: [3, 2, 1] },
 };
 export const BARS = ['Velocidade', 'Manobra', 'Aéreo'];
@@ -32,7 +32,7 @@ export const CREW = {
   gromet: { name: 'Gromet', look: { ...white, stance: 'regular', height: 0, skin: 3, hair: 0, hairStyle: 'black', shorts: 7, top: 5, shaper: 'ik' } },
   lirinho: { name: 'Lirinho', look: { ...white, stance: 'goofy', height: 0, skin: 2, hair: 2, hairStyle: 'cacheado', shorts: 8, top: 0, boardA: 4, boardB: 0, shaper: 'ik' } },
   guilermin: { name: 'Guilermin', look: { ...white, stance: 'regular', height: 1, skin: 2, hair: 0, hairStyle: 'longo', shorts: 3, top: 0, shaper: 'sharp' } },
-  neubas: { name: 'Neubas', look: { ...white, stance: 'regular', height: 1, skin: 0, hair: 2, hairStyle: 'longo', shorts: 1, top: 0, shaper: 'js' } },
+  neubas: { name: 'Neubas', look: { ...white, stance: 'regular', height: 1, skin: 1, hair: 2, hairStyle: 'longo', shorts: 1, top: 0, shaper: 'js' } },
   homem: { name: 'Homem', look: {} },
   mulher: { name: 'Mulher', look: { body: 'f', hairStyle: 'longo', hair: 1, skin: 1, top: 1, shorts: 1, boardA: 0, boardB: 3, board: 'short' } },
 };

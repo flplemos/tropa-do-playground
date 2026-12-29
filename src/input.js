@@ -1,5 +1,5 @@
 // Teclado e toque viram os mesmos comandos:
-//   steer: -1 esquerda, +1 direita · brake: seta para baixo · grab: seta para cima (360 no lip, grab no aéreo)
+//   steer: -1 esquerda, +1 direita · brake: seta para baixo · grab: seta para cima (grab no aéreo, em pé no tubo, bico no longboard)
 export const input = { steer: 0, brake: false, grab: false, touch: matchMedia('(pointer: coarse)').matches };
 const keys = new Set(), MAP = { ArrowLeft: 'l', KeyA: 'l', ArrowRight: 'r', KeyD: 'r', ArrowUp: 'g', KeyW: 'g', Space: 'g', ArrowDown: 'd', KeyS: 'd' };
 const btn = { d: false, g: false }; let stick = 0;

@@ -39,8 +39,9 @@ export class Room {
   constructor(on, cleanLook) { this.cb = on; this.cleanLook = cleanLook; this.key = newCode() + newCode(); this.clear();
     // no celular, trocar de app derruba a ligação com o servidor: ao voltar, religa na hora
     document.addEventListener('visibilitychange', () => { const p = this.peer; if (!document.hidden && p?.disconnected && !p.destroyed) p.reconnect(); }); }
-  clear() { Object.assign(this, { on: false, host: false, code: '', me: '', players: [], spot: '', song: '', dur: TIMES[1], live: false, endAt: 0, peer: null, hub: null, lane: null, net: new Map(), links: new Map() }); }
+  clear() { Object.assign(this, { on: false, host: false, code: '', me: '', players: [], spot: '', song: '', dur: TIMES[1], live: false, endAt: 0, t0: 0, peer: null, hub: null, lane: null, net: new Map(), links: new Map() }); }
   get left() { return this.live ? Math.max(0, (this.endAt - performance.now()) / 1000) : 0; }
+  get gone() { return (performance.now() - this.t0) / 1000; } // segundos desde a largada: é o relógio da onda, igual para todos
   get free() { return !this.dur; }
   get over() { return this.live && !this.free && this.left <= 0; }
   player(id) { return this.players.find(p => p.id === id); }
@@ -134,14 +135,14 @@ export class Room {
   cast(m, except, quick) { for (const [id, l] of this.links) if (id !== except && l.c.open) quick ? put(l.c, l.d, m) : l.c.send(m); }
   sync() {
     const players = this.players.map(({ id, n, look, slot, score }) => ({ id, n, look, slot, score }));
-    for (const [id, l] of this.links) if (l.c.open) l.c.send({ t: 'room', f: l.d ? 1 : 0, me: id, spot: this.spot, song: this.song, dur: this.dur, live: this.live, left: this.left, players });
+    for (const [id, l] of this.links) if (l.c.open) l.c.send({ t: 'room', f: l.d ? 1 : 0, me: id, spot: this.spot, song: this.song, dur: this.dur, live: this.live, left: this.left, gone: this.gone, players });
     this.cb.change();
   }
   set(k, v) { if (this.host && !this.live) { this[k] = v; this.sync(); } }
   setSong(url) { if (this.host && this.song !== url) { this.song = url; this.sync(); } } // pode trocar até no meio da bateria
   go() {
     if (!this.host || this.live) return; const left = this.dur + WARM;
-    for (const p of this.players) p.score = 0; this.live = true; this.endAt = performance.now() + left * 1000;
+    for (const p of this.players) p.score = 0; this.live = true; this.endAt = performance.now() + left * 1000; this.t0 = performance.now();
     this.cast({ t: 'go', left, spot: this.spot }); this.cb.go(true); this.cb.change();
     if (!this.free) this.endT = setTimeout(() => this.finish(), left * 1000 + 800); // espera um instante para chegarem os últimos pontos
   }
@@ -155,12 +156,12 @@ export class Room {
     if (m.t === 's') { const d = cleanState(m.d); if (d) this.state(m.id, d); }
     else if (m.t === 'net' && Array.isArray(m.l)) this.net = new Map(m.l.slice(0, MAX).filter(x => Array.isArray(x)).map(x => [String(x[0]), [x[0], num(x[1], -1, 9999), num(x[2], 0, 999)]]));
     else if (m.t === 'trick') this.cb.trick(m.id, String(m.n).slice(0, 40), num(m.p, 0, 99999));
-    else if (m.t === 'go') { this.live = true; this.spot = String(m.spot); this.endAt = performance.now() + num(m.left, 0, 400) * 1000; for (const p of this.players) p.score = 0; this.cb.change(); this.cb.go(true); }
+    else if (m.t === 'go') { this.live = true; this.spot = String(m.spot); this.endAt = performance.now() + num(m.left, 0, 400) * 1000; this.t0 = performance.now(); for (const p of this.players) p.score = 0; this.cb.change(); this.cb.go(true); }
     else if (m.t === 'end' && Array.isArray(m.rank)) { this.live = false; this.cb.end(m.rank.filter(r => Array.isArray(r) && this.player(r[0])).map(r => [r[0], num(r[1], 0, 1e7)])); this.cb.change(); }
     else if (m.t === 'room' && Array.isArray(m.players)) {
       this.me = String(m.me); this.spot = String(m.spot); this.song = cleanSong(m.song); this.dur = num(m.dur, 0, 600, 180);
       this.players = m.players.slice(0, MAX).map(p => ({ id: String(p.id), n: cleanName(p.n) || 'Sem nome', look: this.cleanLook(p.look), slot: num(p.slot, 0, MAX), score: num(p.score, 0, 1e7) }));
-      const fresh = m.live && !this.live; this.live = !!m.live; if (fresh) this.endAt = performance.now() + num(m.left, 0, 400) * 1000;
+      const fresh = m.live && !this.live; this.live = !!m.live; if (fresh) { this.endAt = performance.now() + num(m.left, 0, 400) * 1000; this.t0 = performance.now() - num(m.gone, 0, 1e6, 0) * 1000; }
       this.cb.change();
     }
   }

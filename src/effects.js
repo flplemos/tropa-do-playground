@@ -52,6 +52,26 @@ export class Spray {
         drop ? .05 + .08 * m : .1 + m * m * (.24 + .34 * force), .4 + m * (.4 + .3 * force), drop ? 1 : .8, drop ? .3 : 1.9, 9);
     }
   }
+  // Prancha furando o lip: vê onde ela atravessa a lâmina de água e abre um leque para os dois lados, conforme a velocidade da batida
+  pierce(dt, o, F, side, L, q) {
+    const c = this.cut ??= { p: Array.from({ length: 5 }, () => new THREE.Vector3()), dry: 9, on: false }; let first = 0; c.dry += dt;
+    for (let i = 0; i < 5; i++) {
+      const x = (i / 4 - .5) * L, a = _q.copy(o).addScaledVector(F, x), b = c.p[i], my = a.y - b.y, mz = a.z - b.z, jump = Math.abs(a.x - b.x) + Math.abs(my) + Math.abs(mz) > 1.2; b.copy(a);
+      if (jump || a.y < H * .4) continue;
+      point(a.x, 4.5, _p); let py = _p.y, pz = _p.z, best = .24, v = 0;
+      for (let s = 4.8; s < 8.7; s += .3) { // pedaço do lip mais perto deste ponto da prancha
+        point(a.x, s, _p); const ey = _p.y - py, ez = _p.z - pz, l2 = ey * ey + ez * ez || 1e-6, t = Math.min(1, Math.max(0, ((a.y - py) * ey + (a.z - pz) * ez) / l2)), d = Math.hypot(a.y - py - ey * t, a.z - pz - ez * t);
+        if (d < best) { best = d; v = Math.abs(my * ez - mz * ey) / Math.sqrt(l2) / dt; } py = _p.y; pz = _p.z;
+      }
+      if (v < 1.1) continue; const f = Math.min(1.6, v / 4.5), hit = c.dry > .3; if (hit) first = Math.max(first, f);
+      for (let n = hit ? Math.round((55 + 130 * f) * (.4 + .6 * q)) : this.rate('cut', 620 * f * (.35 + .65 * q), dt); n-- > 0;) {
+        const m = Math.random(), w = Math.random() < .5 ? 1 : -1, big = Math.random() < .3, k = w * (.8 + 3.2 * m) * f;
+        this.emit(a.x + side.x * w * .2 + R(-.15, .15), a.y + R(-.05, .15), a.z + side.z * w * .2 + R(-.15, .15), side.x * k - 2.2 + R(-.8, .8), (1.4 + 5.6 * Math.sqrt(Math.random())) * (.5 + .55 * f), side.z * k + 1.2 + R(-.8, .8), big ? R(.25, .55) : R(.06, .22), R(.45, .8 + .3 * f), big ? .4 : .9, big ? 1.4 : .7, 9);
+      }
+      c.on = true;
+    }
+    if (c.on) { c.on = false; c.dry = 0; } return first;
+  }
   // Explosão no lip: manobra sem pressão só respinga; com pressão, joga muita água, mais alto e mais aberto
   blast(p, force, dir, q) {
     const x = Math.min(1, Math.max(0, (force - .3) / .6)), power = x * x * (3 - 2 * x) * Math.max(1, force), n = Math.round((16 + 520 * power) * (.4 + .6 * q)), up = 2.6 + 8.8 * power;
@@ -69,7 +89,7 @@ export class Spray {
     this.g.attributes.position.needsUpdate = this.g.attributes.aD.needsUpdate = true;
   }
 }
-const _p = new THREE.Vector3();
+const _p = new THREE.Vector3(), _q = new THREE.Vector3();
 
 export class Trail {
   constructor(scene, n = 90) {

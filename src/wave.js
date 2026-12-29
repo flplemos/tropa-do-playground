@@ -27,26 +27,48 @@ const lerp = (A, B, t) => A.map((p, i) => [p[0] + (B[i][0] - p[0]) * t, p[1] + (
 const throwLip = (A, k) => A.map((p, i) => i > 0 && i < 6 ? [p[0] * k, p[1]] : p); // lip jogado mais longe
 
 const NP = 18, NK = 11;
-let KEYS = [], V = [], M = []; // tabela [chave][ponto*2] em metros + inclinações monotônicas entre as chaves
-export function setWave({ h = 4.2, hollow = 1, wide = 1, len = 1 } = {}) {
-  H = h; const s = 1 - hollow, L = len;
-  KEYS = [
+let T0, T1; // as duas caras do pico: parede aberta e seção cavada. Cada tabela: [chave][ponto*2] em metros + inclinações monotônicas entre as chaves
+export function setWave({ h = 4.2, open, tube, ...base } = {}) { H = h; T0 = table({ ...base, ...open }); T1 = table({ ...base, ...tube }); }
+function table({ hollow = 1, wide = 1, len = 1, up = 1 }) {
+  const s = 1 - hollow, L = len, KEYS = [
     shape(-420, .12, 1, FOAM), shape(-90, .55, 1, FOAM), shape(-27, .95, .75, FOAM),
     shape(-18, 1, .88, lerp(CLOSING, FOAM, s)), shape(-11, 1, 1, lerp(throwLip(BARREL, wide), CRUMBLE, s)), shape(-3, 1, 1, lerp(throwLip(BARREL, wide), CRUMBLE, s)),
     shape(4, 1, 1, lerp(throwLip(PITCH, wide), CRUMBLE_IN, s)), shape(12 * L, 1, 1, lerp(STEEP, SHOULDER, s * .6)), shape(30 * L, .86, 1, SHOULDER),
     shape(75 * L, .45, 1, SHOULDER), shape(420, .12, 1, SHOULDER),
   ];
-  V = KEYS.map(k => k.p.flatMap(([z, y]) => [z * H, y * k.h * H]));
-  M = V.map(() => new Array(NP * 2).fill(0));
+  const V = KEYS.map(k => k.p.flatMap(([z, y]) => [z * H, y * k.h * H * up]));
+  const M = V.map(() => new Array(NP * 2).fill(0));
   for (let c = 0; c < NP * 2; c++) for (let i = 1; i < NK - 1; i++) {
     const h0 = KEYS[i].u - KEYS[i - 1].u, h1 = KEYS[i + 1].u - KEYS[i].u;
     const d0 = (V[i][c] - V[i - 1][c]) / h0, d1 = (V[i + 1][c] - V[i][c]) / h1;
     if (d0 * d1 > 0) M[i][c] = 3 * (h0 + h1) / ((2 * h1 + h0) / d0 + (h1 + 2 * h0) / d1);
   }
+  return { KEYS, V, M, hollow };
 }
 
+// ---------- seções: o fundo muda ao longo do pico, e a onda vai passando por cima dele ----------
+// Cada trecho tem um tipo: P = parede aberta · N = normal · T = tubo · F = fecha rápido. m = quanto a onda fica cavada; v = velocidade da quebra
+export const KIND = { P: { m: 0, v: .95 }, N: { m: .5, v: 1 }, T: { m: 1, v: 1.02 }, F: { m: 1, v: 1.13 } }, EDGES = 8, SOFT = 7;
+export const sec = { m0: .5, e: new Float32Array(EDGES).fill(1e4), d: new Float32Array(EDGES), now: 'N', next: 'N', gap: 99, v: 1 };
+let road = [], plan = 'N40';
+export function setPlan(p) { plan = p; road = []; }
+// s = metros de fundo que a onda já andou. O caminho sai só do plano do pico, então é igual para todo mundo na sala
+export function setSections(s) {
+  const P = plan.split(' ').map(x => [x[0], +x.slice(1)]); let end = road.length ? road.at(-1).to : 0;
+  while (end < s + 200) { const i = road.length, [k, n] = P[i % P.length], r = Math.sin(i * 12.9898 + 4.1) * 43758.5453, to = end + n * (.8 + .4 * (r - Math.floor(r))); road.push({ k, to }); end = to; }
+  let i = 0; while (road[i].to - s < -40) i++; // o que ficou lá na espuma já não aparece
+  sec.m0 = KIND[road[i].k].m; let v = KIND[road[i].k].v; sec.now = road[i].k; sec.next = ''; sec.gap = 99;
+  for (let j = 0; j < EDGES; j++) {
+    const a = road[i + j], b = road[i + j + 1], x = b ? a.to - s : 1e4; sec.e[j] = b ? x : 1e4; sec.d[j] = b ? KIND[b.k].m - KIND[a.k].m : 0; if (!b) continue;
+    v += (KIND[b.k].v - KIND[a.k].v) * ss(x - 9, x + 9, 5); if (x < 5) sec.now = b.k; else if (!sec.next) { sec.next = b.k; sec.gap = x - 5; }
+  }
+  sec.v = v;
+}
+let fix = -1; // 0 ou 1: desenha só uma das caras (para montar a malha)
+export function mixAt(u) { if (fix >= 0) return fix; let m = sec.m0; for (let i = 0; i < EDGES && sec.e[i] < u + SOFT; i++) m += sec.d[i] * ss(sec.e[i] - SOFT, sec.e[i] + SOFT, u); return m; }
+
 const P = new Float64Array(8);
-function ctrl(u, idx, o) {
+function ctrl({ KEYS, V, M }, u, idx, o) {
   let i = 0; while (i < NK - 2 && u > KEYS[i + 1].u) i++;
   const h = KEYS[i + 1].u - KEYS[i].u, t = Math.min(1, Math.max(0, (u - KEYS[i].u) / h)), t2 = t * t, t3 = t2 * t;
   const a = 2 * t3 - 3 * t2 + 1, b = (t3 - 2 * t2 + t) * h, c = 3 * t2 - 2 * t3, d = (t3 - t2) * h;
@@ -56,10 +78,16 @@ function ctrl(u, idx, o) {
   }
 }
 
+export const hollowAt = u => T0.hollow + (T1.hollow - T0.hollow) * mixAt(u); // 1 = roda tubo, 0 = onda gorda
+const _p1 = new THREE.Vector3();
 export function point(u, q, out) {
+  const m = mixAt(u); if (m < .001) return curve(T0, u, q, out); if (m > .999) return curve(T1, u, q, out);
+  curve(T1, u, q, _p1); return curve(T0, u, q, out).lerp(_p1, m);
+}
+function curve(T, u, q, out) {
   q = Math.min(QMAX - 1e-6, Math.max(0, q));
   const i = Math.floor(q), t = q - i;
-  ctrl(u, Math.max(0, i - 1), 0); ctrl(u, i, 2); ctrl(u, i + 1, 4); ctrl(u, Math.min(NP - 1, i + 2), 6);
+  ctrl(T, u, Math.max(0, i - 1), 0); ctrl(T, u, i, 2); ctrl(T, u, i + 1, 4); ctrl(T, u, Math.min(NP - 1, i + 2), 6);
   const L = (a, b) => Math.max(1e-3, Math.hypot(P[b] - P[a], P[b + 1] - P[a + 1]));
   const d0 = L(0, 2), d1 = L(2, 4), d2 = L(4, 6);
   const t2 = t * t, t3 = t2 * t, r = [0, 0];
@@ -111,9 +139,11 @@ export function buildGeometry() {
   for (let u = -420; u < 420;) { us.push(u); const d = u < -24 ? -24 - u : u > 32 ? u - 32 : 0; u += Math.min(30, (u > -16 && u < 16 ? .3 : .5) + d * .12); }
   us.push(420);
   const nu = us.length, nq = qs.length, n = nu * nq;
-  const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), dat = new Float32Array(n * 4), idx = [];
+  const idx = [], g = new THREE.BufferGeometry();
   const f = newFrame(), prev = new THREE.Vector3(), arc = new Float32Array(nq);
   const ref = qs.indexOf(14);
+  for (fix = 0; fix < 2; fix++) { // a malha leva as duas caras; a placa de vídeo mistura
+  const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), dat = new Float32Array(n * 4);
   for (let i = 0; i < nu; i++) {
     const u = us[i];
     for (let j = 0; j < nq; j++) {
@@ -125,14 +155,12 @@ export function buildGeometry() {
       dat[k * 4 + 1] = foamAt(u, q, f.pos.z);
       dat[k * 4 + 2] = Math.max(Math.exp(-Math.pow((q - 7.9) / 1.7, 2)) * (.35 + .65 * lip), .45 * ss(12.6, 10, q) * ss(6, 9, q)); // água fina
       dat[k * 4 + 3] = ss(6, -3, u) * ss(8, 9.2, q) * (1 - ss(13.2, 14.4, q));                                                    // dentro do tubo
-      if (i < nu - 1 && j < nq - 1) idx.push(k, k + 1, k + nq, k + 1, k + nq + 1, k + nq);
+      if (!fix && i < nu - 1 && j < nq - 1) idx.push(k, k + 1, k + nq, k + 1, k + nq + 1, k + nq);
     }
     for (let j = 0; j < nq; j++) dat[(i * nq + j) * 4] = arc[j] - arc[ref];
   }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-  g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
-  g.setAttribute('aData', new THREE.BufferAttribute(dat, 4));
+  for (const [name, arr, k] of [['position', pos, 3], ['normal', nor, 3], ['aData', dat, 4]]) g.setAttribute(name + (fix ? 'B' : ''), new THREE.BufferAttribute(arr, k));
+  } fix = -1;
   g.setIndex(idx);
   return g;
 }

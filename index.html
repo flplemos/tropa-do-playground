@@ -36,6 +36,7 @@ kbd{font:inherit;font-weight:700;color:#fff}
 #msg b{font-size:26px;font-weight:850;font-stretch:115%;font-style:italic;line-height:1.1}
 #msg span{font-size:17px;font-weight:650;font-variant-numeric:tabular-nums}
 #msg.big b{color:#ffd9a0}
+#sea{font-size:16px;font-weight:800;font-style:italic;opacity:0;transition:opacity .3s}#sea.on{opacity:1}#sea.F{color:#ffb199}#sea.T{color:#fff}#lens{opacity:0}#lens.go{animation:lens 1.7s ease-out both}@keyframes lens{0%{opacity:.9;transform:none}100%{opacity:0;transform:translateY(26px)}}
 #hype{padding:0 20px;font-size:17px;font-weight:700;opacity:0}#hype.go{animation:hype 1.9s both}
 @keyframes hype{0%{opacity:0;transform:scale(.8)}9%{opacity:1;transform:scale(1.08)}16%{transform:scale(1)}80%{opacity:1}100%{opacity:0}}
 .fly{position:fixed;left:0;top:0;margin-left:-30px;font-size:22px;font-weight:850;font-style:italic;font-variant-numeric:tabular-nums;pointer-events:none;will-change:transform}
@@ -45,6 +46,7 @@ kbd{font:inherit;font-weight:700;color:#fff}
 #knob{position:fixed;width:124px;height:60px;margin:-30px 0 0 -62px;border-radius:30px;background:#04222f55;border:1.5px solid #ffffff66;opacity:.0;transition:opacity .15s;pointer-events:none}
 #knob.on{opacity:1}#knob:after{content:"";position:absolute;left:50%;top:50%;width:46px;height:46px;margin:-23px;border-radius:50%;background:#fff;transform:translateX(calc(var(--x,0px)*.65))}
 .tb{position:absolute;border-radius:50%;display:grid;place-items:center;font-weight:800;font-size:15px;touch-action:none;background:#04222f66;border:1.5px solid #ffffff77}
+.tb.off{opacity:.4}
 .tb.on{background:#fff;color:#04222f}
 #bGrab{width:74px;height:74px;right:calc(max(26px,env(safe-area-inset-right)) + 98px);bottom:max(26px,env(safe-area-inset-bottom))}
 #bDown{width:88px;height:88px;right:max(26px,env(safe-area-inset-right));bottom:max(34px,env(safe-area-inset-bottom))}
@@ -98,15 +100,15 @@ body:not(.dono) .finish{display:none}
 @media(max-width:560px){.tabs{gap:0;justify-content:space-between}.tabs button{font-size:16px}.spot{padding:9px 11px}.spot strong{font-size:16px}.row{grid-template-columns:96px 1fr;font-size:14px}.sw{width:31px;height:31px}}
 @media(max-height:460px){#rank i{height:12px;font-size:11px;line-height:12px}#pick{padding:6px 11px;margin-bottom:8px}#pick strong{font-size:16px}#pick span{font-size:12.5px}.lead,#waitT{font-size:15px}#in,#inviteF{gap:7px}#who{font-size:15px;display:flex;flex-wrap:wrap;gap:2px 16px}#who .free{padding-left:0}#code{font-size:24px}#pauseS{gap:7px}#pauseS h2{font-size:32px}#rank{margin-top:6px;font-size:12.5px;gap:1px;width:190px}#clock{font-size:18px;margin-top:3px}#endS{gap:9px}#endL{font-size:15px;gap:3px}#menu{padding-top:14px;padding-bottom:14px;gap:4px}h1{font-size:25px}h1 span{display:inline}h1 small{font-size:.66em;margin-top:.15em}.box{gap:8px}.cta{padding:10px 24px;font-size:17px}.foot p{flex:1 1 220px;font-size:13px}#calls{top:max(10px,env(safe-area-inset-top));gap:2px}#tube{font-size:24px}#msg{min-height:24px}#hype{font-size:15px}#msg b{font-size:21px}#kmh{font-size:40px}#score{font-size:30px}}
 </style>
-<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js","./src/wave.js":"./src/wave.js?v=51","./src/scene.js":"./src/scene.js?v=51","./src/surfer.js":"./src/surfer.js?v=51","./src/effects.js":"./src/effects.js?v=51","./src/gear.js":"./src/gear.js?v=51","./src/ride.js":"./src/ride.js?v=51","./src/spots.js":"./src/spots.js?v=51","./src/input.js":"./src/input.js?v=51","./src/audio.js":"./src/audio.js?v=51","./src/music.js":"./src/music.js?v=51","./src/net.js":"./src/net.js?v=51","./src/friends.js":"./src/friends.js?v=51"}}</script>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js","./src/wave.js":"./src/wave.js?v=52","./src/scene.js":"./src/scene.js?v=52","./src/surfer.js":"./src/surfer.js?v=52","./src/effects.js":"./src/effects.js?v=52","./src/gear.js":"./src/gear.js?v=52","./src/body.js":"./src/body.js?v=52","./src/ride.js":"./src/ride.js?v=52","./src/spots.js":"./src/spots.js?v=52","./src/input.js":"./src/input.js?v=52","./src/audio.js":"./src/audio.js?v=52","./src/music.js":"./src/music.js?v=52","./src/net.js":"./src/net.js?v=52","./src/friends.js":"./src/friends.js?v=52"}}</script>
 </head><body>
-<canvas id="c"></canvas><div class="lay" id="flash"></div>
+<canvas id="c"></canvas><div class="lay" id="flash"></div><div class="lay" id="lens"></div>
 <div class="lay" id="hud"><div id="tags"></div>
   <div id="speed"><span id="kmh">0</span><small>km/h</small><div id="bar"><div id="rhythm"></div></div><label>Pressão</label><ol id="rank"></ol></div>
   <div id="points"><div id="score">0</div><small>pontos</small><div id="clock"></div></div>
-  <div id="calls"><div id="tube">Tubo <span id="tubeT">0,0</span> s <span id="tubeM"></span></div><div id="bal"><b id="balT"></b><div id="balB"><i></i><span id="balM"></span></div></div><div id="msg" role="status"></div><div id="hype" role="status"></div></div><div id="comboBox"><div id="combo"></div><div id="leftBar"><div id="left"></div></div></div>
+  <div id="calls"><div id="tube">Tubo <span id="tubeT">0,0</span> s <span id="tubeM"></span></div><div id="bal"><b id="balT"></b><div id="balB"><i></i><span id="balM"></span></div></div><div id="msg" role="status"></div><div id="hype" role="status"></div><div id="sea" role="status"></div></div><div id="comboBox"><div id="combo"></div><div id="leftBar"><div id="left"></div></div></div>
 </div>
-<div class="lay" id="pad"><div id="zone"></div><div id="knob"></div><button class="tb" id="bGrab">360</button><button class="tb" id="bDown">Atrasar</button></div>
+<div class="lay" id="pad"><div id="zone"></div><div id="knob"></div><button class="tb" id="bGrab">Grab</button><button class="tb" id="bDown">Atrasar</button></div>
 <div class="lay" id="hud2" style="padding:0"><button id="pause" aria-label="Pausar"><i></i></button></div>
 <main id="menu"><h1><span>Tropa do </span><span>Playground</span><small>Surf Game</small></h1>
   <div class="box">
@@ -114,9 +116,9 @@ body:not(.dono) .finish{display:none}
     <div class="panel" id="p-pico"><div id="spots"></div></div>
     <div class="panel" id="p-galera" hidden>
       <div id="pick"><div><strong id="pickN"></strong><span id="pickP"></span></div><button class="seg" id="pickB">Trocar pico</button></div>
-      <form id="inviteF"><p class="lead">Te chamaram pra uma bateria. Bota teu nome e entra na sala.</p><label>Teu nome<input id="nick2" class="field" maxlength="14" autocomplete="off" spellcheck="false"></label>
+      <form id="inviteF"><p class="lead">Tão te chamando pra cair na água. Bota teu nome e entra na bateria.</p><label>Teu nome<input id="nick2" class="field" maxlength="14" autocomplete="off" spellcheck="false"></label>
         <button class="cta" id="enter">Entrar na sala</button><p class="soft">Sala <span id="inviteC"></span></p><button type="button" class="seg" id="alone">Surfar sozinho</button></form>
-      <div id="out"><p>Cria uma sala, manda o link e todo mundo surfa a mesma onda. Quem somar mais pontos leva a bateria.</p>
+      <div id="out"><p>Abre a sala, manda o link e a galera cai na mesma onda. Quem somar mais pontos leva a bateria.</p>
         <label>Teu nome<input id="nick" class="field" maxlength="14" autocomplete="off" spellcheck="false"></label>
         <button class="seg main" id="make">Criar sala</button>
         <form id="joinF"><label>Já tem um código?<input id="codeIn" class="field" maxlength="6" autocomplete="off" autocapitalize="characters" spellcheck="false"></label><button class="seg">Entrar</button></form></div>
@@ -127,17 +129,17 @@ body:not(.dono) .finish{display:none}
     <div class="panel" id="p-surfista" hidden><div id="editor"></div></div>
     <div class="panel" id="p-prancha" hidden><div id="boards"></div><div id="shapers"></div></div>
     <div class="panel" id="p-musica" hidden>
-      <div style="display:grid;gap:12px"><p>Escolhe um som ou cola um link do YouTube. Ele fica rolando no canto da tela enquanto você surfa.</p><p id="songN"></p><div id="presets"></div>
+      <div style="display:grid;gap:12px"><p>Escolhe um som ou cola um link do YouTube. Fica rolando no canto da tela enquanto tu surfa.</p><p id="songN"></p><div id="presets"></div>
       <form id="yt"><input id="ytUrl" aria-label="Link do YouTube" placeholder="Cola o link aqui" autocomplete="off"><button class="seg">Dar play</button></form><p id="ytErr" role="alert"></p></div>
       <p class="t">Se não começar sozinho, toca no play do vídeo.</p>
       <div><button class="seg snd"></button></div></div>
     <p id="warn" role="alert"></p>
     <div class="foot"><button class="cta" id="play" disabled>Carregando</button>
-      <button class="seg helpB">Comandos</button><p>Vai no lip, volta na base e pega velocidade.</p></div>
+      <button class="seg helpB">Comandos</button><p>Cava na base, sobe no lip e não para de embalar.</p></div>
   </div></main>
 <div id="dock"><button id="dockX">Tirar o som</button></div>
-<div class="lay" id="pauseS"><h2>Segura aí</h2><p class="inHeat">A bateria continua rolando.</p><button class="cta" id="resume">Voltar pro mar</button><button class="plain helpB">Comandos</button><button class="plain finish">Encerrar pra todo mundo</button><button class="plain" id="quit">Sair pro menu</button><button class="plain snd"></button></div>
-<div class="lay" id="endS" role="dialog" aria-labelledby="endT"><h2 id="endT"></h2><ol id="endL"></ol><button class="cta" id="again">Mais uma</button><p id="endW">Quem criou a sala começa a próxima.</p><button class="plain" id="endX">Voltar pra sala</button></div>
+<div class="lay" id="pauseS"><h2>Boiando no outside</h2><p class="inHeat">A bateria continua rolando.</p><button class="cta" id="resume">Voltar pra onda</button><button class="plain helpB">Comandos</button><button class="plain finish">Encerrar pra todo mundo</button><button class="plain" id="quit">Sair pro menu</button><button class="plain snd"></button></div>
+<div class="lay" id="endS" role="dialog" aria-labelledby="endT"><h2 id="endT"></h2><ol id="endL"></ol><button class="cta" id="again">Mais uma</button><p id="endW">Quem abriu a sala solta a próxima.</p><button class="plain" id="endX">Voltar pra sala</button></div>
 <div class="lay" id="helpS" role="dialog" aria-labelledby="helpT"><div id="helpH"><h2 id="helpT">Comandos</h2><button class="seg" data-dev="pc">PC</button><button class="seg" data-dev="cel">Celular</button><button class="seg main" id="helpX">Fechar</button></div><ul id="helpL" tabindex="0" aria-label="Lista de comandos"></ul></div>
 <style>#helpS{display:none;flex-direction:column;align-items:center;gap:16px;background:#04222ff2;pointer-events:auto;z-index:7;padding:max(20px,env(safe-area-inset-top)) max(20px,env(safe-area-inset-right)) max(16px,env(safe-area-inset-bottom)) max(20px,env(safe-area-inset-left))}.helping #helpS{display:flex}
 #helpH{display:flex;flex-wrap:wrap;align-items:center;gap:8px;width:min(900px,100%)}#helpH h2{font-size:30px;font-weight:900;font-stretch:120%;font-style:italic;margin-right:8px}#helpX{margin-left:auto}
@@ -148,5 +150,5 @@ body:not(.dono) .finish{display:none}
 @media(max-height:460px){#helpS{gap:8px;padding-top:12px}#helpH h2{font-size:22px}#helpL li{padding:6px 0}}
 body:not(.playing) #hud2{display:none}</style>
 <script>addEventListener('error',e=>{if(e.target.tagName==='LINK')return;const w=document.getElementById('warn');if(!w.textContent)w.textContent='O jogo não abriu: '+(e.message||'algum arquivo não carregou. Dá uma olhada na internet e recarrega.')},true)</script>
-<script type="module" src="src/main.js?v=51"></script>
+<script type="module" src="src/main.js?v=52"></script>
 </body></html>

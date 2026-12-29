@@ -300,7 +300,7 @@ export class Surfer {
     o.position.addScaledVector(BU, .05);
     const at = (x, y, z) => V().copy(o.position).addScaledVector(F, x * S).addScaledVector(BU, y * S).addScaledVector(side, z * S);
     const U = this.U.copy(BU).lerp(UP, .3 - .14 * gb + .3 * Math.max(0, sg * side.y) * (1 - gb) * (1 - tb) * (1 - Math.min(1, s.air * 2)) * Math.max(0, 1 - Math.abs(lean) * 1.6)).addScaledVector(side, lean * .30).normalize(), toe = V().copy(side).multiplyScalar(-sg); // toe = lado dos dedos do pé
-    const dk = damp('dk', s.duck && !s.stand ? 1 : 0, 17), dkF = sg > 0 ? dk : 0, dkB = sg < 0 ? dk : 0; // atrasando no tubo: de frente, um toque da mão de trás na parede; de costas, segura a borda
+    const dk = damp('dk', s.duck && !s.stand ? 1 : 0, sg < 0 ? 9.5 : 17), dkF = sg > 0 ? dk : 0, dkB = sg < 0 ? dk : 0; // atrasando no tubo: de frente, um toque da mão de trás na parede; de costas, segura a borda
     const hs = this.hsv = THREE.MathUtils.clamp(damp('hs', s.state === 'house' ? 1 : 0, 9), 0, 1); if (hs > .01) U.lerp(UP, (sg < 0 ? .6 : .8) * hs * (1 - Math.max(0, BU.y))).normalize(); // batida do oito: a parede está em pé, o corpo procura ficar por cima da prancha
     if (tb > .01) { const an = BU.angleTo(UP), hi = 1 - THREE.MathUtils.smoothstep(BU.y, .1, .5), go = Math.min(.85, an * (.35 * hi + .42 * dkB)) * tb; if (an > .05) U.applyAxisAngle(_x.crossVectors(BU, UP).normalize(), go).normalize(); } // no tubo o corpo fica de pé ao lado da parede, em vez de sair deitado dela; quanto mais alto na onda, mais isso conta
     // agarrando de frente, só o tronco sobe e busca a parede; quadril, pernas e pés ficam na base que já estavam
@@ -314,7 +314,7 @@ export class Surfer {
     if (s.grabKind === 'Superman') U.lerp(BU, s.grab).normalize(); // na vertical, "para cima" é o deck da prancha
     const mixv = (...a) => { const v = V(); for (let i = 0; i < a.length; i += 2) v.addScaledVector(a[i], a[i + 1]); return v; };
     // pés: o de trás em cima das quilhas, o da frente logo depois do meio
-    const kind = s.grabKind, pig = tb * (1 - st) * dkB, // tubo de backside: só agacha e segura a borda quando atrasa
+    const kind = s.grabKind, pig = Math.max(tb, .9 * dkB) * (1 - st) * dkB, // tubo de backside: só agacha e segura a borda quando atrasa
        sup = kind === 'Superman' ? s.grab : 0, xB = this.bd.pad ? -.60 : -.42, xF = xB + (this.bd.pad ? .58 : .62), mid = (xB + xF) / 2, /* pé de trás no começo do deck e base aberta, em triângulo */ fF = at(xF, .115, .02 * sg), fB = at(xB, .125, .02 * sg), B = this.bs, hk = this.size, wide = this.bd.wid / .243, bob = Math.sin(T * 5.1) * .008 + Math.sin(T * 2.7) * .01 + wet * Math.sin(T * 11 + Math.sin(T * 3.1) * 2) * .005, fr = 1 - sup;
     if (s.snap) this.nose = this.tenP = 0; this.nose = THREE.MathUtils.clamp(this.nose + (s.nosing ? dt / 1.7 : -dt / 1.2), 0, 1); this.tenP += ((s.ten ? 1 : 0) - this.tenP) * (1 - Math.exp(-dt * 6));
     const ns = this.nose, nb = (s.bal || 0) * ns, tip = THREE.MathUtils.smoothstep(ns, .8, 1), go = Math.sin(Math.PI * ns), stp = Math.sin(ns * Math.PI * 4) * go; // longboard: anda até o bico
@@ -338,14 +338,14 @@ export class Surfer {
     pel.addScaledVector(U, (w.y + po * (.05 + run * .06) + ns * .05 + go * .07 + Math.abs(stp) * .025) * B * fr).addScaledVector(F, (w.x * .6 + Math.sin(T * .9) * .018 + nb * .13 - tip * .05) * B * fr).addScaledVector(side, w.z * .5 * B * fr);
     if (sup) { pel.lerp(at(-.52, .40, 0), sup); fF.lerp(at(-1.33, .47, .085 * sg), sup); fB.lerp(at(-1.29, .52, -.085 * sg), sup); } // Superman: corpo esticado atrás da prancha
     const tB = sg < 0 ? THREE.MathUtils.clamp(lean * 2.2, 0, 1) * (1 - tb) * (1 - st) : 0; pel.addScaledVector(toe, .2 * tB * B); // de costas virando para baixo a curva é nos dedos: o quadril entra junto, sem atrasar
-    pel.addScaledVector(toe, -.1 * pig * B); // de costas no tubo o quadril fica do lado da parede
+    pel.addScaledVector(toe, -.44 * pig * B).addScaledVector(F, -.1 * pig * B); // de costas no tubo o quadril sai da prancha e vai para a parede
     // tronco aberto para a frente da prancha, girando junto com a curva
     const open = (sg > 0 ? .62 : .82) + tb * .12, cd = mixv(toe, Math.cos(open), F, Math.sin(open) + .45 * snp * (1 - bat), side, tw * (.42 + .2 * snp * fs) + bat * Math.sign(tw || 1) * .45, F, sl * -.12);
     const tor = mixv(UT, 1, toe, (.05 + cr * .34) * (1 - 1.5 * hB) + gI * .3 + gS * .3 + gD * .12 + pig * .22 - st * .2, F, -st * .12 + .14 + cr * .14 + gS * .16 - gI * .06 + gD * .5, F, run * (.34 - po * .16), toe, run * .1 * (1 - hB), F, pig * .3, side, tw * (.2 + .22 * hB) + w.z * 1.7, F, w.x * 1.7 + Math.sin(T * 1.3) * .025, toe, -w.y * .9, F, nb * .8 - tip * .16).normalize();
     // rasgada em duas fases: puxa para inverter e depois desinverte, passando pelos quadros RASG conforme a direção da prancha
     const wn0 = V().copy(s.up).normalize(), dn = V().crossVectors(_x.set(1, 0, 0), wn0), dir = Math.atan2(s.fwd.dot(dn), s.fwd.x), rz = this.rasg(dt, s, dir, lean, bat, tb, damp), K = keyAt(sg > 0 ? RASG : RASGB, this.rz.p), kv = a => mixv(F, a[0], UP, a[1], toe, a[2], BU, a[3] || 0);
     if (rz > .001) { const h = K[0]; pel.lerp(at(h[0] + mid + .23, (h[1] + .08) * hk, 0).addScaledVector(toe, h[2]).addScaledVector(UP, h[3] + w.y * B), rz); tor.lerp(kv(K[1]).normalize(), rz).normalize(); cd.lerp(kv(K[2]).normalize(), rz); }
-    if (dk > .001) { pel.addScaledVector(U, -.04 * dkB * B).addScaledVector(toe, .16 * dkF * tb * B); tor.addScaledVector(toe, .3 * dkF).normalize(); cd.addScaledVector(F, .2 * dk); }
+    if (dk > .001) { pel.addScaledVector(U, -.04 * dkB * B).addScaledVector(toe, .16 * dkF * tb * B); tor.addScaledVector(toe, .3 * dkF).normalize(); cd.addScaledVector(F, .2 * dk + .9 * dkB); } // de costas, o peito vira para a saída do tubo
     { const loc = (n, v, w) => { const a = damp(n + 'x', v.dot(F), w), b = damp(n + 'y', v.dot(BU), w), c = damp(n + 'z', v.dot(side), w); v.set(0, 0, 0).addScaledVector(F, a).addScaledVector(BU, b).addScaledVector(side, c); return v; };
       const w0 = rz * .75, p0 = pel.clone(), t0 = tor.clone(), c0 = cd.clone(); pel.sub(o.position); loc('p', pel, 17 + rz * 20).add(o.position); loc('t', tor, 15 + rz * 22).normalize(); loc('c', cd, 14 + rz * 22); if (w0 > .01) { pel.lerp(p0, w0); tor.lerp(t0, w0).normalize(); cd.lerp(c0, w0); } /* na rasgada a prancha gira rápido: o tronco não pode ficar para trás */ }
     if (sup) tor.lerp(mixv(F, 1, U, .12), sup).normalize();
@@ -359,9 +359,12 @@ export class Surfer {
     if (sg > 0) { // mão na parede: o ponto da água ao lado do ombro de trás, um pouco para a rabeta
       const w = reach(2, dk * (1 - THREE.MathUtils.smoothstep(this.gap || 0, 2, 2.6))); this.touch = 0; if (dk < .01) this.gap = 0; if (dk > .01) { const sh = this.jp.shL, p = V().copy(sh).addScaledVector(F, (-.12 - .5 * Math.max(0, .85 - (this.gap || .85))) * B).addScaledVector(toe, .3 * B).addScaledVector(U, -.34 * B); this.water(p, _hf, null); p.copy(_hf.pos).addScaledVector(_hf.normal, -.02); const d = p.clone().sub(sh), l = d.length(), mx = (LEN.up + LEN.fore) * hk * .95; if (l > mx) p.copy(sh).addScaledVector(d.normalize(), mx); this.touch = l < mx * 1.08 ? w : 0; this.gap = this.gap ? this.gap + (l / mx - this.gap) * (1 - Math.exp(-hh * 14)) : l / mx; holds[1] = [Math.max(w, holds[1][0]), p, mixv(F, -.9, _hf.normal, -.2), .55]; }
     }
+    if (sg < 0) { // de costas, a mão da frente acompanha a parede ao lado do ombro; ela não puxa o corpo (peso 0)
+      const w = reach(2, pig > .5 ? 1 : 0); if (w > .01 && s.air < .01) { const sh = this.jp.shL && (sg > 0 ? this.jp.shR : this.jp.shL), p = V().copy(sh).addScaledVector(F, .34 * B).addScaledVector(UP, -.1 * B); this.water(p, _hf, null); p.copy(_hf.pos).addScaledVector(_hf.normal, .01); const d = p.clone().sub(sh), l = d.length(), mx = (LEN.up + LEN.fore) * hk * .95; if (l > mx) p.copy(sh).addScaledVector(d.normalize(), mx); if (holds[0][0] < .01) holds[0] = [w, p, mixv(F, .5, UP, .25, _hf.normal, -.5), 0]; }
+    }
     const pel0 = pel.clone(), tor0 = tor.clone(), loc2 = (n, v, w) => { const a = damp(n + 'x', v.dot(F), w), b = damp(n + 'y', v.dot(BU), w), c = damp(n + 'z', v.dot(side), w); return v.set(0, 0, 0).addScaledVector(F, a).addScaledVector(BU, b).addScaledVector(side, c); };
     let yaw = 0; const c0 = .68 - .2 * gD - .1 * gS, turnC = y => { cd.copy(cd0).addScaledVector(tor, -cd0.dot(tor)).normalize(); sx.crossVectors(cd, tor); if (y) { const c = Math.cos(y), n = Math.sin(y), sx0 = _y.copy(sx); sx.multiplyScalar(c).addScaledVector(cd, n); cd.multiplyScalar(c).addScaledVector(sx0, -n); } };
-    turnC(0);
+    turnC(0); const wp = V(), wn = V();
     for (let it = 0; it < 12; it++) { // agacha, gira o ombro e inclina até o braço alcançar
       for (const [i, m] of [[0, sg], [1, -sg]]) {
         const p = holds[i][1], w = holds[i][0] * (holds[i][3] ?? 1); if (w < .01) continue; const d = _x.copy(p).sub(shAt(m)), far = d.length() - (LEN.up + LEN.fore) * hk * .94; if (far <= 0) continue;
@@ -369,9 +372,14 @@ export class Surfer {
         yaw = THREE.MathUtils.clamp(yaw + m * d.dot(cd) * far / (this.sw2 * B) * .3 * w, -.6, .6);
         tor.addScaledVector(d, far / (.38 * B) * .45 * w).normalize(); const c = tor.dot(hU); if (c < c0) tor.addScaledVector(hU, -c).normalize().multiplyScalar(Math.sqrt(1 - c0 * c0)).addScaledVector(hU, c0); // o tronco tem limite; o resto é joelho
       }
+      if (pig > .01) { // de costas no tubo: o quadril e a coxa de trás encostam na parede, sem entrar nela
+        const hp = _y.copy(pel).addScaledVector(F, -.09 * B); if (it % 4 === 0) { this.water(hp, _hf, null); wp.copy(_hf.pos); wn.copy(_hf.normal); hp.copy(pel).addScaledVector(F, -.09 * B); }
+        const e = hp.sub(wp).dot(wn); this.wallD = e; pel.addScaledVector(wn, THREE.MathUtils.clamp(.115 * B - e, -.12, .12) * .6 * pig);
+      }
       if (!sup) { const low = pel.clone().sub(o.position).dot(BU) - .33 * B; if (low < 0) pel.addScaledVector(BU, -low * Math.min(1, gb * 1.2)); } // não senta na prancha
       turnC(yaw);
     }
+    this.rub = damp('rub', pig > .5 && this.wallD < .16 ? 1 : 0, 12); // coxa encostada: espirra água (main.js)
     pel.sub(pel0); pel.copy(loc2('gp', pel, 34)).add(pel0); tor.sub(tor0); loc2('gt', tor, 34).add(tor0).normalize(); turnC(damp('gy', yaw, 30));
     for (let it = 0; it < 4; it++) for (const [i, m] of [[0, sg], [1, -sg]]) { const p = holds[i][1], w = holds[i][0] * (holds[i][3] ?? 1); if (w < .01) continue; const d = _x.copy(p).sub(shAt(m)), far = d.length() - (LEN.up + LEN.fore) * hk * .985; if (far > 0) pel.addScaledVector(d.normalize(), far * w * w * w); } // a sobrinha que faltar, o corpo acompanha a mão
     const hd0 = mixv(toe, .84, F, .5, side, lean * .16 + tw * .16); if (sup) { hd0.lerp(mixv(U, -1), sup * .97); hd0.addScaledVector(hU, -hd0.dot(hU)).normalize(); }
@@ -393,7 +401,7 @@ export class Surfer {
       const isF = m === sg; // direito na frente = goofy
       const hip = mixv(pel, 1, hx, m * .088 * B, hU, -.04 * B), foot = isF ? fF.clone() : fB.clone();
       // joelhos para o lado dos dedos; o de trás entra na direção da frente
-      const pole = isF ? mixv(toe, .84, F, .62, U, .12) : mixv(toe, .94 - .5 * dkB, F, .42 + .6 * dkB, U, .32 - .97 * dkB), fd = mixv(toe, 1, F, isF ? .8 : .1), fu = BU.clone();
+      const pole = isF ? mixv(toe, .84 - .3 * dkB, F, .62, U, .12, BU, .75 * dkB) : mixv(toe, .94 - .5 * dkB, F, .42 + .6 * dkB, U, .32 - .8 * dkB), fd = mixv(toe, 1, F, isF ? .8 : .1), fu = BU.clone();
       if (sup) { pole.lerp(mixv(BU, -1), sup); fd.lerp(mixv(F, -1, BU, -.4), sup); fu.lerp(mixv(BU, -1, F, .4), sup); } // pernas juntas, joelho para a prancha e ponta do pé esticada
       this.joint(hip, foot, LEN.thigh * hk, LEN.shin * hk, pole, e);
       this.bone('thigh' + n, hip, mixv(e, 1, hip, -1), pole); this.bone('shin' + n, e, mixv(foot, 1, e, -1), pole);
@@ -413,7 +421,7 @@ export class Surfer {
       if (fg > .01) { const o = isF ? mixv(sx, m * .75, F, .45, UP, .2, cd, .2).normalize() : mixv(sx, m * .8, UP, .7, BU, .25, cd, .1).normalize(), w = fg * fg * (3 - 2 * fg); [m * o.dot(sx), o.dot(tor), Math.max(-.3, o.dot(cd)), isF ? 34 : 42].forEach((v, i) => { g[i] += (v - g[i]) * w; }); } // braço livre do grab: abre para o alto, do lado oposto, equilibrando
       if (fg > .01) { const l = Math.hypot(g[0], g[1], g[2]) || 1, c = (g[0] * h.x + g[1] * h.y + g[2] * h.z) / l, v = (isF ? THREE.MathUtils.smoothstep(-c, -.6, .3) * fg : 0), up = o3.copy(UP).multiplyScalar(.9).addScaledVector(BU, .5).addScaledVector(sx, m * .5); g[0] = g[0] / l + v * 1.6 * m * up.dot(sx); g[1] = g[1] / l + v * 1.6 * up.dot(tor); g[2] = g[2] / l + v * 1.6 * up.dot(cd); } // se está longe do alvo, vai por fora e por cima
       if (rz > .01) { const o = keyAt(RARM, this.rz.p)[ai]; o.forEach((v, i) => { g[i] += (v - g[i]) * rz; }); } // rasgada: braços do quadro atual
-      if (dk > .01 && isF) { const o = (sg > 0 ? mixv(F, .55, tor, -.75, toe, .35) : mixv(heel, .5, UP, -.2, F, .6)).normalize(); [m * o.dot(sx), o.dot(tor), o.dot(cd), sg > 0 ? 34 : 32].forEach((v, i) => { g[i] += (v - g[i]) * dk; }); } // braço livre: de frente, dobrado apontando a saída; de costas, aberto para a parede
+      if (dk > .01 && isF) { const o = (sg > 0 ? mixv(F, .55, tor, -.75, toe, .35) : mixv(BU, -.7, heel, .3, F, .55)).normalize(); [m * o.dot(sx), o.dot(tor), o.dot(cd), sg > 0 ? 34 : 14].forEach((v, i) => { g[i] += (v - g[i]) * dk; }); } // braço livre: de frente, dobrado apontando a saída; de costas, esticado para trás, riscando a parede
       // chega no alvo sem passar do ponto e com velocidade de braço de gente; o de trás vem um pouco depois
       if (s.snap) { h.set(g[0], g[1], g[2]).normalize(); hv.set(0, 0, 0); this.flex[ai] = g[3]; }
       else { const slow = (1 - bat) * (1 - Math.min(1, s.air * 2)) * (1 - Math.max(reach0, dk)), wn = (isF ? 10.5 : 8.5) - 2 * slow + fg * (isF ? 14 : 18); for (let i = 0; i < 2; i++) { const t = hh / 2; hv.addScaledVector(_x.set(g[0], g[1], g[2]).normalize().sub(h), wn * wn * t).multiplyScalar(1 / (1 + 2 * wn * t)).clampLength(0, 4.6 - .8 * slow + fg * 8); _y.copy(h).normalize(); h.addScaledVector(hv, t).normalize(); const an = _y.angleTo(h), mxA = (7 + fg * 5) * t; if (an > mxA) h.copy(_y.lerp(h, mxA / an)).normalize(); } this.flex[ai] += (g[3] - this.flex[ai]) * (1 - Math.exp(-hh * 7)); }

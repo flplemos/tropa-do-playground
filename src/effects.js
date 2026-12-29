@@ -136,3 +136,34 @@ export class Trail {
   clear() { this.pts.length = 0; this.dat.fill(0); this.g.attributes.aD.needsUpdate = true; }
 }
 const _a = new THREE.Vector3(), _b = new THREE.Vector3();
+
+// Foamball: no fundo do tubo a espuma chega por trás. Fecha pela borda da tela conforme ele se aproxima do limite (u = -12,5), para dar tempo de sair
+export class FoamBall {
+  constructor(scene) {
+    this.k = 0; this.u = { uK: { value: 0 } };
+    const m = this.m = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
+      uniforms: { ...shared, ...this.u }, transparent: true, depthWrite: false, depthTest: false,
+      vertexShader: `varying vec2 vP; void main(){ vP=position.xy; gl_Position=vec4(position.xy,0.,1.); }`,
+      fragmentShader: `varying vec2 vP; uniform sampler2D tN; uniform float uK,uTime; uniform vec3 uThin;
+        void main(){ float r=length(vP), in0=1.62-.86*uK; if(r<in0-.3) discard;
+          float a=atan(vP.y,vP.x)*.15915, z=log(r+.05)*.75; // em volta da tela, correndo para o fundo do canudo
+          float da=max(fwidth(z),.002);
+          vec2 w=vec2(a*3.,z+uTime*.62), w2=vec2(a*6.+uTime*.05,z*1.7+uTime*1.05); vec2 gx=vec2(da,0.), gy=vec2(0.,da);
+          float cloud=textureGrad(tN,w,gx,gy).r, lace=textureGrad(tN,w2,gx,gy).g, fine=textureGrad(tN,w2*2.,gx*2.,gy*2.).r;
+          float f=(r-in0)*1.9+(cloud-.5)*1.5+(lace-.4)*.5+(fine-.5)*.35, al=smoothstep(.02,.34,f);
+          vec3 c=mix(uThin*.55+vec3(.18,.3,.34),vec3(.95,.98,.97),clamp(.15+f*.85+(fine-.5)*.7,0.,1.));
+          gl_FragColor=vec4(c,al*.94*smoothstep(0.,.12,uK));
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
+        }` }));
+    m.frustumCulled = false; m.renderOrder = 9; m.visible = false; scene.add(m);
+  }
+  update(dt, r, cam, spray, q) {
+    const caught = r && r.state === 'fall' && r.why === 'foam' && r.t < .35, d = !r ? 0 : caught ? Math.max(this.k, .9) : r.state === 'surf' && r.inTube ? Math.min(1, Math.max(0, (-5 - r.u) / 7)) : 0;
+    this.k += (d - this.k) * (1 - Math.exp(-dt * (d > this.k ? 8 : 5))); if (this.k < .004) this.k = 0;
+    this.u.uK.value = this.k; this.m.visible = this.k > 0;
+    if (this.k > .1 && r.state === 'surf') for (let n = spray.rate('ball', 130 * this.k * q, dt); n-- > 0;) { // borrifo que passa por ele, vindo de trás
+      const a = Math.random() * 6.283, s = .7 + Math.random() * .9; spray.emit(r.pos.x - 1.6 - Math.random(), Math.max(.2, r.pos.y + .7 + Math.sin(a) * s), r.pos.z + .5 + Math.cos(a) * s, 7 + Math.random() * 6, R(-.4, 1.4), R(-.6, .6), R(.05, .26), R(.3, .65), .75, 1.4, 5);
+    }
+  }
+}

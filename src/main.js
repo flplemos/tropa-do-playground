@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { point, H, ss, FLOW, sec, setSections, hollowAt } from './wave.js';
 import { buildScene, shared, TILE } from './scene.js';
 import { Surfer, LOOKS, DEFAULT } from './surfer.js';
-import { Spray, Trail } from './effects.js';
+import { Spray, Trail, FoamBall } from './effects.js';
 import { Ride } from './ride.js';
 import { BOARDS, BARS, SHAPERS, CREW, MIRROR } from './gear.js';
 import { SPOTS } from './spots.js';
@@ -25,7 +25,7 @@ const store = () => { try { localStorage.setItem('surf', JSON.stringify({ look, 
 const renderer = new THREE.WebGLRenderer({ canvas: $('c'), antialias: true, powerPreference: 'high-performance' });
 renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.08;
 const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(55, 1, .15, 1500);
-const world = buildScene(scene), surfer = new Surfer(scene), spray = new Spray(scene, input.touch ? 1700 : 3000), trail = new Trail(scene), ride = new Ride(); shared.uCap = surfer.un.uCap; world.water.material.uniforms.uCap = surfer.un.uCap;
+const world = buildScene(scene), surfer = new Surfer(scene), spray = new Spray(scene, input.touch ? 1700 : 3000), trail = new Trail(scene), ball = new FoamBall(scene), ride = new Ride(); shared.uCap = surfer.un.uCap; world.water.material.uniforms.uCap = surfer.un.uCap;
 
 // ---------- qualidade automática: começa leve e só sobe se a máquina der conta ----------
 const forPixels = n => Math.sqrt(n / Math.max(1, innerWidth * innerHeight)), dpr = devicePixelRatio || 1;
@@ -33,13 +33,22 @@ const maxPR = Math.min(dpr, input.touch ? 1.75 : 2, forPixels(2.4e6)); let pr = 
 function resize() {
   renderer.setPixelRatio(pr); renderer.setSize(innerWidth, innerHeight, false); cam.aspect = innerWidth / innerHeight; spray.uScale.value = innerHeight * pr; frameMenu();
 }
-let before = null, locked = false; // se baixar a qualidade não acelera, o limite é da tela (ex.: 30 Hz), não da placa
+// Mira no ritmo da própria tela (60, 90, 120 Hz). Se não aguentar 120 sem ficar feio, fixa na metade: 60 redondo é mais liso que 120 falhando
+let before = null, locked = false, per = 16.7, half = false, lax = false, cap = maxPR, capT = 0, capW = 40, win = [];
 function adapt(ms) {
-  if (ms > 1500) return; ema += (Math.min(ms, 300) - ema) * (ms > 45 ? .2 : .05); if ((qT += ms) < 1500) return; qT = 0;
-  const old = pr;
-  if (before && ema > before.ema * .93) { if (++before.n >= 2) { pr = before.pr; quality = before.quality; before = null; locked = true; } } else if (before) before = null;
-  if (!locked && ema > 21) { before ??= { ema, pr, quality, n: 0 }; const cut = ema > 45 ? .6 : .85; pr = Math.max(Math.min(.6, forPixels(3e5)), pr * cut); quality = Math.max(.3, quality - (cut < .7 ? .5 : .2)); }
-  else if (ema < 17.2) { locked = false; pr = Math.min(maxPR, pr * 1.06); quality = Math.min(1, quality + .1); }
+  if (ms > 250) { win.length = 0; return; } win.push(ms); if ((qT += ms) < 1500) return; qT = 0;
+  const old = pr, s = win.sort((a, b) => a - b), n = s.length; win = []; ema = s.reduce((a, b) => a + b, 0) / n;
+  if (!half && !lax) per = Math.min(per, Math.max(6.9, s[n * .2 | 0]));
+  const goal = half ? per * 2 : lax ? 16.7 : per, high = goal < 12, low = high ? Math.min(maxPR, forPixels(8e5)) : Math.min(.6, forPixels(3e5)), slow = ema > goal * 1.2;
+  if (before && ema > before.ema * .93) { if (++before.n >= 2) { pr = before.pr; quality = before.quality; before = null; locked = true; cap = Math.max(cap, pr); } } else if (before) before = null;
+  if (slow && high && (locked || pr <= low * 1.01)) { half = per < 10; lax = !half; locked = false; before = null; cap = maxPR; pr = Math.min(maxPR, forPixels(1e6)); quality = 1; }
+  else if (slow && !locked) {
+    before ??= { ema, pr, quality, n: 0 }; const cut = ema > goal * 2.7 ? .6 : .85; pr = cap = Math.max(low, pr * cut); capT = 0; capW = Math.min(300, capW * 2);
+    quality = Math.max(high ? .7 : .3, quality - (cut < .7 ? .5 : .2));
+  } else if (ema < goal * 1.06) {
+    locked = false; if ((capT += 1.5) > capW) { capT = 0; cap = Math.min(maxPR, cap * 1.12); } // só tenta subir de novo depois de um bom tempo liso, para não ficar indo e voltando
+    pr = Math.min(cap, pr * 1.06); quality = Math.min(1, quality + .1);
+  }
   if (Math.abs(old - pr) > .01) resize();
 }
 
@@ -156,10 +165,12 @@ function tick(dt, inp) {
     spray.carve(r.pos, r.fwd, surfer.R, r.up, r.turn, force, dt, quality);
   }
   if (r.duck && r.front > 0 && surfer.touch > .7) for (let n = spray.rate('hand', 55 * quality, dt); n-- > 0;) { const h = surfer.jp.wriL; spray.emit(h.x, h.y, h.z, -2 - Math.random() * 3, .6 + Math.random() * 2, .4 + Math.random() * 1.6, .04 + Math.random() * .14, .3 + Math.random() * .3, .8, 1.2, 9); } // a mão risca a parede
+  if (r.duck && r.front < 0 && surfer.rub > .6) for (let n = spray.rate('coxa', 60 * quality, dt); n-- > 0;) { const h = surfer.jp[surfer.front > 0 ? 'hipL' : 'hipR'], g = surfer.F, w = r.f.normal; spray.emit(h.x - g.x * .1 - w.x * .1, h.y - g.y * .1 - w.y * .1, h.z - g.z * .1 - w.z * .1, -2 - Math.random() * 3, .5 + Math.random() * 1.8, .3 + Math.random() * 1.4, .04 + Math.random() * .14, .3 + Math.random() * .3, .8, 1.2, 9); } // de costas, a coxa risca a parede
   if (r.state === 'float' && !r.drop) for (let n = spray.rate('float', 70 * quality, dt); n-- > 0;) spray.emit(r.pos.x - .7, r.pos.y + .05, r.pos.z + (Math.random() - .5) * .5, -5, 1 + Math.random() * 2, (Math.random() - .3) * 3, .1 + Math.random() * .3, .6, .7, 1.8, 8);
   const fast = playing && !r.inTube && r.state === 'surf' ? ss(10, 18, r.v) : 0; // pingos passando do lado quando a prancha dispara
   if (fast && !calm) for (let n = spray.rate('fast', 70 * fast * quality, dt); n-- > 0;) spray.emit(r.pos.x + 3 + Math.random() * 9, Math.max(.3, r.pos.y + (Math.random() - .4) * 2.4), r.pos.z + .6 + Math.random() * 3.2, -vb - 5 - r.v * .5, .4 + Math.random(), .3, .03 + Math.random() * .05, .9, .55, .2, 3);
   if (r.state !== 'fall') { const f = spray.pierce(dt, surfer.board.position, surfer.F, surfer.R, surfer.bd.len * .92, quality); if (f) splash(.2 + f * .35); } // furou o lip, espirra
+  ball.update(dt, playing ? r : null, cam, spray, quality);
   readSea(); spray.ambient(dt, quality); spray.update(dt); camera(dt); mix(r, !playing);
   flash = Math.max(0, flash - dt * 1.8); shake = Math.max(0, shake - dt);
 }
@@ -179,7 +190,7 @@ function camera(dt) {
     tubeCam += ((inT ? 1 : 0) - tubeCam) * (1 - Math.exp(-dt * (inT ? 3.2 : 4.5))); if (tubeCam > .5 !== was) flash = Math.max(flash, .45);
     const deep = ss(9, 1, r.u), back = 1 + narrow * .45;
     want.set(r.pos.x + (-6.4 + deep * 4.6) * back, Math.max(1.5, r.pos.y * .72 + 2.1), r.pos.z * .55 + 7.3 * back + deep * 1.6); wl.set(r.pos.x + 1.5 - deep * .5, r.pos.y * .8 + .75, r.pos.z - .5);
-    if (tubeCam > .002) { const cu = Math.max(r.u - 4.1, -11), lip = point(cu, 8, tmp).z, wall = point(cu, 11.5, tmp).z; tmp.set(cu, H * .40, wall + (lip - wall) * .45); want.lerp(tmp, tubeCam); /* no meio do vão, seja o tubo largo ou apertado */ tmp.set(r.pos.x + 3, r.pos.y + .75, r.pos.z + .5); wl.lerp(tmp, tubeCam); }
+    if (tubeCam > .002) { const cu = Math.max(r.u - 4.1, -16.6), lip = point(cu, 8, tmp).z, wall = point(cu, 11.5, tmp).z; tmp.set(cu, H * .40, wall + (lip - wall) * .45); want.lerp(tmp, tubeCam); /* no meio do vão, seja o tubo largo ou apertado */ const side = Math.min(.85, narrow * 1.5); tmp.set(r.pos.x + 3 - side * 2.2, r.pos.y + .75, r.pos.z + .5 - side * .6); wl.lerp(tmp, tubeCam); /* tela em pé: olha mais para ele, para não cortar */ }
     const fast = ss(10, 20, r.v) * (1 - tubeCam); want.x -= .9 * fast; want.y -= .55 * fast; // disparou: a câmera fica para trás, desce e abre
     fov = 53 + narrow * 14 + Math.min(16, Math.max(0, r.v - 10) * 1.45) * (1 - narrow * .35) + tubeCam * 14;
   }
@@ -187,7 +198,7 @@ function camera(dt) {
   camP.lerp(want, camInit ? 1 : 1 - Math.exp(-dt * kp)); lookP.lerp(wl, camInit ? 1 : 1 - Math.exp(-dt * kl));
   if (!playing || tubeCam < .3) for (let q = 13; q < 17; q += .5) { point(camP.x, q, tmp); if (tmp.z > camP.z) { camP.y = Math.max(camP.y, tmp.y + .8); break; } }
   cam.position.copy(camP);
-  const sh = shake + (r.hang > .1 ? r.hang * .5 : 0); if (sh) { cam.position.x += (Math.random() - .5) * sh * .3; cam.position.y += (Math.random() - .5) * sh * .3; }
+  const sh = shake + (r.hang > .1 ? r.hang * .5 : 0) + (calm ? 0 : ball.k * ball.k * .22); if (sh) { cam.position.x += (Math.random() - .5) * sh * .3; cam.position.y += (Math.random() - .5) * sh * .3; }
   cam.fov += (fov - cam.fov) * (camInit ? 1 : 1 - Math.exp(-dt * 3)); camInit = false;
   cam.up.set(tubeCam * .05, 1, 0); cam.lookAt(lookP); cam.updateProjectionMatrix();
 }
@@ -200,11 +211,11 @@ function wipeWater(s, dt) {
 }
 function hud() {
   $('kmh').textContent = Math.round(ride.v * 3.6); $('rhythm').style.transform = `scaleX(${ride.rhythm.toFixed(3)})`; shown = score - shown < 1 ? score : shown + (score - shown) * .13; $('score').textContent = fmt(shown); $('left').style.transform = `scaleX(${combo.length ? Math.max(0, comboT / COMBO).toFixed(3) : 0})`;
-  $('tube').classList.toggle('show', ride.inTube && ride.tube > .3); $('tube').classList.toggle('risk', ride.hang > .08 || ride.lipT > .04); $('tubeT').textContent = ride.tube.toFixed(1).replace('.', ','); $('tubeM').textContent = '×' + (ride.tubeRate / 120).toFixed(1).replace('.', ',');
+  $('tube').classList.toggle('show', ride.inTube && ride.tube > .3); $('tube').classList.toggle('risk', ride.hang > .08 || ride.lipT > .04 || ball.k > .45); $('tubeT').textContent = ride.tube.toFixed(1).replace('.', ','); $('tubeM').textContent = '×' + (ride.tubeRate / 120).toFixed(1).replace('.', ',');
   const txt = combo.length > 1 ? combo.slice(-4).join(' + ') + '  ' + multTxt() : ''; if ($('combo').textContent !== txt) $('combo').textContent = txt;
   const nose = ride.noseT > 0 && ride.state === 'surf'; $('bal').classList.toggle('show', nose); if (nose) { const b = ride.bal * (mirror() ? -1 : 1); $('balM').style.transform = `translateX(${(b * 78).toFixed(1)}px)`; $('bal').classList.toggle('risk', Math.abs(b) > .6); $('balT').textContent = (ride.ten ? 'Hang Ten ' : 'Hang Five ') + ride.noseT.toFixed(1).replace('.', ',') + ' s'; }
   const gl = ride.state === 'air' ? 'Grab' : ride.inTube ? 'Em pé' : ride.bd.nose ? 'Bico' : 'Grab'; $('bGrab').classList.toggle('off', gl === 'Grab' && ride.state !== 'air'); if ($('bGrab').dataset.k !== gl + ride.state) { $('bGrab').dataset.k = gl + ride.state; $('bGrab').textContent = gl; $('bDown').textContent = ride.state === 'air' ? 'Slob' : 'Atrasar'; }
-  $('flash').style.opacity = flash;
+  $('hud').classList.toggle('ball', ball.k > .3); $('flash').style.opacity = flash;
 }
 
 // ---------- telas ----------
@@ -387,7 +398,7 @@ setSpot(spot); spots(); editor(); addEventListener('resize', resize); resize();
 
 let last = performance.now();
 renderer.setAnimationLoop(now => {
-  const ms = Math.max(0, now - last); last = now; frames++; if (window.__hold) return;
+  const ms = Math.max(0, now - last); if (half && ms < per * 1.5) return; last = now; frames++; if (window.__hold) return;
   if (!paused) { const dt = Math.min(.034, ms / 1000), mine = playing && (!heat || (!warming() && !room.over)), inp = mine ? readInput(dt) : pilot(ride); if (mine && mirror()) inp.steer *= -1; tick(dt, inp); hud(); adapt(ms); }
   const fr = shared.uFr.value; let nf = 0;
   if (heat && friends.size) { cam.updateMatrixWorld(); for (const p of room.players) { const f = friends.get(p.id); if (f) { f.surfer.front = frontOf(p.look); f.update(Math.min(.05, ms / 1000), ride.pos, cam, mirror(), innerWidth, innerHeight, spray, quality); wipeWater(f.surfer, Math.min(.05, ms / 1000)); if (nf < 5 && f.surfer.group.visible) fr[nf++].set(f.s.pos.x, f.s.pos.y, f.s.pos.z, f.s.air > .3 ? 0 : f.alpha); } } }
@@ -398,4 +409,4 @@ galera(); { const c = cleanCode(new URLSearchParams(location.search).get('sala')
 { const g = renderer.getContext(), x = g.getExtension('WEBGL_debug_renderer_info'), name = x ? g.getParameter(x.UNMASKED_RENDERER_WEBGL) : '';
   if (/swiftshader|basic render|llvmpipe|software/i.test(name)) $('warn').textContent = 'Seu navegador tá sem aceleração de vídeo e o jogo vai travar. Liga a opção "Usar aceleração gráfica" nas configurações dele, em Sistema, e abre de novo.'; }
 // usado só nos testes
-window.__surf = { road: v => { road = v; wave(0); }, room, friends, rankHud, ride, tick, hud, pilot, renderer, cam, scene, surfer, start, menu, setSpot, SPOTS, look, applyLook, music, render: () => renderer.render(scene, cam), stats: () => ({ ema, pr, quality, vb, score, combo: combo.join('+'), tris: renderer.info.render.triangles }) };
+window.__surf = { road: v => { road = v; wave(0); }, room, friends, rankHud, ride, tick, hud, pilot, renderer, cam, scene, surfer, start, menu, setSpot, SPOTS, look, applyLook, music, render: () => renderer.render(scene, cam), ball, adapt, stats: () => ({ per, half, lax, cap, ema, pr, quality, vb, score, combo: combo.join('+'), tris: renderer.info.render.triangles }) };

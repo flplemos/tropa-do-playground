@@ -77,10 +77,15 @@ export class Ride {
     // cutback segurado: aponta para a espuma, volta a subir e fica nessa linha até o lip, para inverter e fechar o oito
     const back = this.th < 0 ? this.th + Math.PI * 2 : this.th, loop = !!this.cb && steer > .2;
     this.th = wrap(this.th + this.turn * bd.turn * (this.nosing ? .6 : 1) * (2.9 - Math.min(1, this.v / 40)) * (this.turn > 0 && this.pos.y > H * .4 ? 1 + .4 * this.bt : this.turn < 0 && this.th < 0 && !this.cb ? 1 - .72 * ss(1.5, 1.95, -this.th) : 1) * (loop && back > 3.2 && back < 4.7 ? 1 - ss(3.3, 3.95, back) : loop && back < 3.3 ? 1 + .4 * (1 - ss(8, 14, this.u)) : 1) * dt); // perto da espuma o oito é mais curto // subindo de mão cheia não passa do ponto antes do lip; cavada boa dá mais estalo lá em cima
+    // dentro do tubo o comando sobe e desce na parede, sem rodar a prancha: segurar não joga no lip nem vira para a espuma
+    if (this.inTube && !this.bat && Math.abs(steer) >= .13) {
+      const q = this.q, flow = .7 + 2.6 * slope, go = steer > 0 ? steer * 3.2 * (1 - .8 * ss(12.3, 13.1, q)) : steer * 1.9 * (.12 + .88 * ss(11.05, 11.6, q)), goal = Math.asin(clamp((flow + go) / this.v, -.4, .8));
+      this.th = wrap(prevTh + wrap(this.th - prevTh) * (1 - ss(4.2, 2.6, this.u)) + wrap(goal - prevTh) * (1 - Math.exp(-dt * 7)) * ss(4.2, 2.6, this.u)); // na boca do tubo volta a ser a curva normal
+    }
     if (this.bat) { this.bat.t += dt; const k = this.bat.t / this.bat.T, up = 1 - ss(.16, .36, k); // primeiro passa o lip reto, depois chicoteia
       const whip = .95 * (1 - ss(.72, 1, k)); this.turn += ((k < .3 ? .2 : Math.max(steer, whip)) - this.turn) * (1 - Math.exp(-dt * 16)); if (Math.cos(this.th) > 0) this.th += (Math.min(this.th, -1.38) - this.th) * up * (1 - Math.exp(-dt * 11)); }
     else if (Math.abs(steer) < .13) { // sem comando, a prancha se alinha sozinha
-      const goal = this.inTube && inp.brake && this.front > 0 ? clamp((11.85 - this.q) * (this.q < 11.7 ? 1.6 : .6), -.3, .5) : this.q > 13 ? -.35 : this.q < (this.inTube ? 12.35 : 10.6) ? .55 : .16;
+      const goal = this.inTube && inp.brake ? clamp(((this.front > 0 ? 11.85 : 12.25) - this.q) * (this.q < (this.front > 0 ? 11.7 : 12.1) ? 1.6 : .6), -.3, .5) : this.q > 13 ? -.35 : this.q < (this.inTube ? 12.35 : 10.6) ? .55 : .16;
       let d = wrap(goal - this.th); if (this.cb && d > 0 && Math.cos(this.th) < -.55) d -= Math.PI * 2; // soltou no cutback: volta pela base, nunca sobe para o lip sozinha
       this.th = wrap(this.th + d * (this.cb && Math.cos(this.th) < 0 ? 2.1 : this.inTube && inp.brake ? 4 : 1.5) * dt);
     }
@@ -88,7 +93,7 @@ export class Ride {
     this.swing(dt);
     const big = 1 + clamp((H - 5) * .05, 0, .55); // onda gigante: mais parede para descer e mais velocidade
     let acc = 9.8 * slope * ((this.inTube ? .36 : .27) + s * .85) * (1 - .55 * ss(14, 28, this.u)) - .021 / big * bd.drag * this.v * this.v - Math.abs(this.turn) * .7;
-    if (inp.brake) acc -= this.inTube ? 7.5 + 7 * ss(-1.5, 2.5, this.u) : 7.5; else if (this.inTube && this.u < 2.6) acc += 11 * ss(2.8, 1, this.u) * (1 - .75 * ss(-1.5, -5, this.u)); // no tubo, atrasar morde na hora; soltou, a onda empurra para a saída
+    if (inp.brake) acc -= this.inTube ? 7.5 + 7 * ss(-1.5, 2.5, this.u) : 7.5; else if (this.inTube && this.u < 2.6) acc += 11 * ss(2.8, 1, this.u) * (1 - .5 * ss(-1.5, -5, this.u)); // no tubo, atrasar morde na hora; soltou, a onda empurra para a saída
     if (this.nosing) acc -= Math.max(0, this.v - 8.5) * .9; // no bico a prancha assenta e segue junto da onda
     this.v = clamp(this.v + acc * dt, this.inTube && inp.brake ? Math.min(this.v, 6.6) : 3.2, 22 * big); // a mão na parede segura, mas não para a prancha
     let down = this.v * s - (.7 + 2.6 * slope); if (down > 0 && steer > .3) down *= 1 - .6 * ss(1, 1.7, back) * (1 - ss(3.3, 3.6, back)) * ss(.4, .8, this.turn); // cutback desenhado na parede, sem despencar até a base
@@ -124,7 +129,7 @@ export class Ride {
 
     point(this.u, 8, this.a);
     const covered = this.hollow && this.u < 4.4 && this.a.z > this.pos.z + .5 && this.a.y < H * .82;
-    this.stand = covered && this.held && !inp.brake; this.duck = covered && !!inp.brake;
+    this.stand = covered && this.held && !inp.brake; this.duck = !!inp.brake && (covered || this.front < 0 && this.hollow && !this.bat && this.u < 6 && this.q > 10.4 && this.q < 13.4 && Math.abs(this.th) < 1.1); // de costas já entra agachado, antes de o lip cobrir
     if (covered) { // quanto mais fundo e mais exposto o corpo, mais difícil e mais pontos
       this.deep = clamp((4.2 - this.u) / 5.2, 0, 1); this.tubeRate = 120 * (1 + 2.4 * this.deep) * (this.stand ? 1.7 : this.duck ? 1 : 1.2) / (1 + Math.max(0, this.tube - 5) * .35);
       this.tube += dt; this.tubePts += this.tubeRate * dt; if (this.deep > .5) this.tubeDeep += dt; if (this.stand) this.tubeUp += dt;
@@ -226,27 +231,28 @@ export class Ride {
     this.events.push('float');
   }
   float(dt, vb) {
+    const big = clamp((H - 6) / 8, 0, 1), qd = 13.2 - 1.2 * big; // onda gigante: desliza na beira do lip e cai na parede logo abaixo (a base fica longe demais)
     this.t += dt; this.turn *= 1 - 4 * dt; this.rise = 0; this.u += (Math.max(7.8, this.u) - this.u) * 1.6 * dt;
     if (!this.drop) { // 1) desliza por cima do lip
       const k = Math.min(1, this.t / (this.T * .68)), up = ss(0, .44, k);
-      frame(this.u, 6 + .75 * k, this.f); _u.copy(this.n0).lerp(this.f.normal, up); const z = this.pos.z;
+      frame(this.u, 6 + .75 * k + big, this.f); _u.copy(this.n0).lerp(this.f.normal, up); const z = this.pos.z;
       this.pos.copy(this.p0).lerp(this.f.pos, up); this.pos.z += Math.sin(Math.PI * up) * .5;
       _u.lerp(_Y, .35).normalize(); this.setDir(this.th0 * (1 - up), _u); this.crouch = .45 - .2 * ss(.7, 1, k); this.air = 0; // estica antes de despencar
       if (k >= 1) { this.drop = { vy: .5, vz: clamp((this.pos.z - z) / dt, 0, 2.5), t: 0, up: _u.clone(), y0: this.pos.y }; this.events.push('drop'); }
       return;
     }
     // 2) despenca com o lip: queda livre, bico apontando para onde está caindo
-    const d = this.drop, G = 12.5; d.t += dt; frame(this.u, 13.2, this.f); const floor = this.f.pos.y;
+    const d = this.drop, G = 12.5; d.t += dt; frame(this.u, qd, this.f); const floor = this.f.pos.y;
     d.vy -= G * dt; this.pos.x += (this.f.pos.x - this.pos.x) * (1 - Math.exp(-dt * 10)); this.pos.y += d.vy * dt;
     const left = Math.max(.02, (d.vy + Math.sqrt(Math.max(0, d.vy * d.vy + 2 * G * Math.max(0, this.pos.y - floor)))) / G); // tempo que falta até a água
     d.vz += (clamp((this.f.pos.z - this.pos.z) / left, -7, 9) - d.vz) * (1 - Math.exp(-dt * 14)); this.pos.z += d.vz * dt;
     const k = clamp((d.y0 - this.pos.y) / Math.max(.5, d.y0 - floor), 0, 1);
-    _u.copy(d.up).lerp(this.f.normal, ss(.35, 1, k)).normalize(); this.setDir(.42 * ss(0, .8, k), _u);
+    _u.copy(d.up).lerp(this.f.normal, ss(.35, 1, k)).normalize(); this.setDir((.42 + .45 * big) * ss(0, .8, k), _u);
     this.fwd.y += clamp(d.vy / 11, -.75, .1) * (1 - .75 * ss(.72, 1, k)); this.fwd.normalize(); // nivela a prancha na hora de encostar
     this.air = .75 * Math.sin(Math.PI * Math.min(1, k * .9)); this.crouch = .25 + .3 * ss(.7, 1, k);
     if (this.pos.y <= floor) { // 3) pancada na base: agacha para absorver e sai com a velocidade da queda
       const hit = -d.vy; this.drop = null; this.air = 0; this.absorb = clamp(hit / 8, .5, 1);
-      Object.assign(this, { state: 'surf', q: 13.2, th: .36, v: clamp(this.v * .8 + hit * .5, 9.5, 15), last: 0, ext: 0 });
+      Object.assign(this, { state: 'surf', q: qd, th: .36 + .45 * big, v: clamp(this.v * .8 + hit * .5, 9.5, 15), last: 0, ext: 0 });
       this.events.push('land', 'splat'); this.award('Floater', 240 + this.T * 160);
     }
   }

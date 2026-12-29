@@ -10,8 +10,8 @@ export function startAudio() {
 }
 export function setSound(v) { sound.on = v; if (ctx) master.gain.setTargetAtTime(v ? .55 : 0, ctx.currentTime, .05); }
 export function mix(r, quiet) {
-  if (!ctx) return; const t = ctx.currentTime, set = (p, v) => p.setTargetAtTime(v, t, .12), k = quiet ? .35 : 1;
-  set(sea.gain, k * (r.inTube ? 1 : .42 + Math.max(0, 10 - r.u) * .03)); set(seaF.frequency, r.inTube ? 260 : 480);
+  if (!ctx) return; const t = ctx.currentTime, set = (p, v) => p.setTargetAtTime(v, t, .12), k = quiet ? .35 : 1, ball = !quiet && r.inTube ? Math.min(1, Math.max(0, (-5 - r.u) / 7)) : 0; // foamball: ronco crescendo
+  set(sea.gain, k * (r.inTube ? 1 + ball * .9 : .42 + Math.max(0, 10 - r.u) * .03)); set(seaF.frequency, r.inTube ? 260 + ball * 420 : 480);
   set(rush.gain, k * (r.state === 'surf' ? Math.min(.55, r.v * .013 + Math.abs(r.turn) * .22) : .04)); set(rushF.frequency, 900 + r.v * 70);
   const w = Math.min(1, Math.max(0, (r.v - 9) / 11)); set(wind.gain, quiet || r.state === 'fall' ? 0 : w * w * (r.inTube ? .25 : .5)); set(windF.frequency, 450 + r.v * 48); // vento no ouvido quando a prancha dispara
 }

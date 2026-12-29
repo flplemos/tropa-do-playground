@@ -36,7 +36,7 @@ function noiseTexture(S = 256) {
   }
   const t = new THREE.DataTexture(px, S, S);
   t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter;
-  t.generateMipmaps = true; t.anisotropy = 8; t.needsUpdate = true;
+  t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true;
   return t;
 }
 
@@ -161,7 +161,7 @@ export function buildScene(scene) {
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
     }` }));
-  skyM.renderOrder = -2; skyM.frustumCulled = false; scene.add(skyM);
+  skyM.renderOrder = 5; /* por último: só pinta onde a onda não cobre */ skyM.frustumCulled = false; scene.add(skyM);
 
   const land = new THREE.Group(); scene.add(land);
   const hemi = new THREE.HemisphereLight(0xcfe6ff, 0x1c8088, 1.9); scene.add(hemi);

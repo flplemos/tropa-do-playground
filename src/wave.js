@@ -156,12 +156,14 @@ export function buildGeometry() {
       dat[k * 4 + 1] = foamAt(u, q, f.pos.z);
       dat[k * 4 + 2] = Math.max(Math.exp(-Math.pow((q - 7.9) / 1.7, 2)) * (.35 + .65 * lip), .45 * ss(12.6, 10, q) * ss(6, 9, q)); // água fina
       dat[k * 4 + 3] = ss(6, -3, u) * ss(8, 9.2, q) * (1 - ss(13.2, 14.4, q));                                                    // dentro do tubo
-      if (!fix && i < nu - 1 && j < nq - 1) idx.push(k, k + 1, k + nq, k + 1, k + nq + 1, k + nq);
+      
     }
     for (let j = 0; j < nq; j++) dat[(i * nq + j) * 4] = arc[j] - arc[ref];
   }
   for (const [name, arr, k] of [['position', pos, 3], ['normal', nor, 3], ['aData', dat, 4]]) g.setAttribute(name + (fix ? 'B' : ''), new THREE.BufferAttribute(arr, k));
   } fix = -1;
+  // da base para trás: a parede desenha antes do que ela esconde, e a placa de vídeo pula o escondido
+  for (let i = 0; i < nu - 1; i++) for (let j = nq - 2; j >= 0; j--) { const k = i * nq + j; idx.push(k, k + 1, k + nq, k + 1, k + nq + 1, k + nq); }
   g.setIndex(idx);
   return g;
 }

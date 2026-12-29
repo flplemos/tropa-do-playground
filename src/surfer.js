@@ -302,7 +302,9 @@ export class Surfer {
     const U = this.U.copy(BU).lerp(UP, .3 - .14 * gb + .3 * Math.max(0, sg * side.y) * (1 - gb) * (1 - tb) * (1 - Math.min(1, s.air * 2)) * Math.max(0, 1 - Math.abs(lean) * 1.6)).addScaledVector(side, lean * .30).normalize(), toe = V().copy(side).multiplyScalar(-sg); // toe = lado dos dedos do pé
     const dk = damp('dk', s.duck && !s.stand ? 1 : 0, 17), dkF = sg > 0 ? dk : 0, dkB = sg < 0 ? dk : 0; // atrasando no tubo: de frente, um toque da mão de trás na parede; de costas, segura a borda
     const hs = this.hsv = THREE.MathUtils.clamp(damp('hs', s.state === 'house' ? 1 : 0, 9), 0, 1); if (hs > .01) U.lerp(UP, (sg < 0 ? .6 : .8) * hs * (1 - Math.max(0, BU.y))).normalize(); // batida do oito: a parede está em pé, o corpo procura ficar por cima da prancha
-    if (tb > .01) { const an = BU.angleTo(UP), hi = 1 - THREE.MathUtils.smoothstep(BU.y, .1, .5), go = Math.min(.85, an * (.35 * hi + .62 * dkF * THREE.MathUtils.smoothstep(BU.y, .15, .6) + .42 * dkB)) * tb; if (an > .05) U.applyAxisAngle(_x.crossVectors(BU, UP).normalize(), go).normalize(); } // no tubo o corpo fica de pé ao lado da parede, em vez de sair deitado dela; quanto mais alto na onda, mais isso conta
+    if (tb > .01) { const an = BU.angleTo(UP), hi = 1 - THREE.MathUtils.smoothstep(BU.y, .1, .5), go = Math.min(.85, an * (.35 * hi + .42 * dkB)) * tb; if (an > .05) U.applyAxisAngle(_x.crossVectors(BU, UP).normalize(), go).normalize(); } // no tubo o corpo fica de pé ao lado da parede, em vez de sair deitado dela; quanto mais alto na onda, mais isso conta
+    // agarrando de frente, só o tronco sobe e busca a parede; quadril, pernas e pés ficam na base que já estavam
+    const UT = U.clone(); if (dkF > .001) { const an = U.angleTo(UP); if (an > .05) UT.applyAxisAngle(_x.crossVectors(U, UP).normalize(), Math.min(.8, an * .8) * dkF * tb).normalize(); }
     // peso do corpo: cada tranco da prancha comprime o joelho e balança tronco e braços, que voltam como mola
     const hh = Math.min(.034, Math.max(.004, dt)), w = this.sw, wv = this.swv;
     if (s.snap || !this.pp) { this.pp = (this.pp || V()).copy(s.pos); this.vel.set(0, 0, 0); w.set(0, 0, 0); wv.set(0, 0, 0); this.lag.set(0, 0, 0); }
@@ -339,11 +341,11 @@ export class Surfer {
     pel.addScaledVector(toe, -.1 * pig * B); // de costas no tubo o quadril fica do lado da parede
     // tronco aberto para a frente da prancha, girando junto com a curva
     const open = (sg > 0 ? .62 : .82) + tb * .12, cd = mixv(toe, Math.cos(open), F, Math.sin(open) + .45 * snp * (1 - bat), side, tw * (.42 + .2 * snp * fs) + bat * Math.sign(tw || 1) * .45, F, sl * -.12);
-    const tor = mixv(U, 1, toe, (.05 + cr * .34) * (1 - 1.5 * hB) + gI * .3 + gS * .3 + gD * .12 + pig * .22 - st * .2, F, -st * .12 + .14 + cr * .14 + gS * .16 - gI * .06 + gD * .5, F, run * (.34 - po * .16), toe, run * .1 * (1 - hB), F, pig * .3, side, tw * (.2 + .22 * hB) + w.z * 1.7, F, w.x * 1.7 + Math.sin(T * 1.3) * .025, toe, -w.y * .9, F, nb * .8 - tip * .16).normalize();
+    const tor = mixv(UT, 1, toe, (.05 + cr * .34) * (1 - 1.5 * hB) + gI * .3 + gS * .3 + gD * .12 + pig * .22 - st * .2, F, -st * .12 + .14 + cr * .14 + gS * .16 - gI * .06 + gD * .5, F, run * (.34 - po * .16), toe, run * .1 * (1 - hB), F, pig * .3, side, tw * (.2 + .22 * hB) + w.z * 1.7, F, w.x * 1.7 + Math.sin(T * 1.3) * .025, toe, -w.y * .9, F, nb * .8 - tip * .16).normalize();
     // rasgada em duas fases: puxa para inverter e depois desinverte, passando pelos quadros RASG conforme a direção da prancha
     const wn0 = V().copy(s.up).normalize(), dn = V().crossVectors(_x.set(1, 0, 0), wn0), dir = Math.atan2(s.fwd.dot(dn), s.fwd.x), rz = this.rasg(dt, s, dir, lean, bat, tb, damp), K = keyAt(sg > 0 ? RASG : RASGB, this.rz.p), kv = a => mixv(F, a[0], UP, a[1], toe, a[2], BU, a[3] || 0);
     if (rz > .001) { const h = K[0]; pel.lerp(at(h[0] + mid + .23, (h[1] + .08) * hk, 0).addScaledVector(toe, h[2]).addScaledVector(UP, h[3] + w.y * B), rz); tor.lerp(kv(K[1]).normalize(), rz).normalize(); cd.lerp(kv(K[2]).normalize(), rz); }
-    if (dk > .001) { pel.addScaledVector(U, -.04 * dkB * B); tor.addScaledVector(toe, .06 * dkF).normalize(); cd.addScaledVector(F, .2 * dk); }
+    if (dk > .001) { pel.addScaledVector(U, -.04 * dkB * B).addScaledVector(toe, .16 * dkF * tb * B); tor.addScaledVector(toe, .3 * dkF).normalize(); cd.addScaledVector(F, .2 * dk); }
     { const loc = (n, v, w) => { const a = damp(n + 'x', v.dot(F), w), b = damp(n + 'y', v.dot(BU), w), c = damp(n + 'z', v.dot(side), w); v.set(0, 0, 0).addScaledVector(F, a).addScaledVector(BU, b).addScaledVector(side, c); return v; };
       const w0 = rz * .75, p0 = pel.clone(), t0 = tor.clone(), c0 = cd.clone(); pel.sub(o.position); loc('p', pel, 17 + rz * 20).add(o.position); loc('t', tor, 15 + rz * 22).normalize(); loc('c', cd, 14 + rz * 22); if (w0 > .01) { pel.lerp(p0, w0); tor.lerp(t0, w0).normalize(); cd.lerp(c0, w0); } /* na rasgada a prancha gira rápido: o tronco não pode ficar para trás */ }
     if (sup) tor.lerp(mixv(F, 1, U, .12), sup).normalize();
@@ -394,10 +396,6 @@ export class Surfer {
       const pole = isF ? mixv(toe, .84, F, .62, U, .12) : mixv(toe, .94 - .5 * dkB, F, .42 + .6 * dkB, U, .32 - .97 * dkB), fd = mixv(toe, 1, F, isF ? .8 : .1), fu = BU.clone();
       if (sup) { pole.lerp(mixv(BU, -1), sup); fd.lerp(mixv(F, -1, BU, -.4), sup); fu.lerp(mixv(BU, -1, F, .4), sup); } // pernas juntas, joelho para a prancha e ponta do pé esticada
       this.joint(hip, foot, LEN.thigh * hk, LEN.shin * hk, pole, e);
-      if (sg > 0 && tb > .01) { // tubo de frente: o tornozelo tem limite. Se a canela ia deitar no deck, o joelho sai para fora da parede
-        const k = tb * THREE.MathUtils.smoothstep(.55 - o3.subVectors(e, foot).normalize().dot(BU), 0, .5);
-        if (k > .001) { pole.normalize().lerp(mixv(BU, .85, F, isF ? .5 : .12, toe, .75).normalize(), k).normalize(); this.joint(hip, foot, LEN.thigh * hk, LEN.shin * hk, pole, e); pole.lerp(mixv(e, 1, hip, -.5, foot, -.5).normalize(), Math.min(1, k * 3)).normalize(); } // coxa e canela giram juntas, na direção da dobra, sem torcer o joelho
-      }
       this.bone('thigh' + n, hip, mixv(e, 1, hip, -1), pole); this.bone('shin' + n, e, mixv(foot, 1, e, -1), pole);
       this.bone('foot' + n, foot, fd, fu); this.kn[n].copy(e);
       // braços: alvo da mão no referencial do peito (para fora, para cima, para a frente), com transição suave

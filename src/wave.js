@@ -49,13 +49,14 @@ function table({ hollow = 1, wide = 1, len = 1, up = 1 }) {
 // ---------- seções: o fundo muda ao longo do pico, e a onda vai passando por cima dele ----------
 // Cada trecho tem um tipo: P = parede aberta · N = normal · T = tubo · F = fecha rápido. m = quanto a onda fica cavada; v = velocidade da quebra
 export const KIND = { P: { m: 0, v: .95 }, N: { m: .5, v: 1 }, T: { m: 1, v: 1.02 }, F: { m: 1, v: 1.13 } }, EDGES = 8, SOFT = 7;
+const LONG = { P: 1.9, N: 1.9, T: 1.4, F: 1 }; // quanto cada trecho dura a mais que no plano do pico: dá tempo de curtir a parede antes de mudar. O que fecha não estica, senão não dá para passar
 export const sec = { m0: .5, e: new Float32Array(EDGES).fill(1e4), d: new Float32Array(EDGES), now: 'N', next: 'N', gap: 99, v: 1 };
 let road = [], plan = 'N40';
 export function setPlan(p) { plan = p; road = []; }
 // s = metros de fundo que a onda já andou. O caminho sai só do plano do pico, então é igual para todo mundo na sala
 export function setSections(s) {
   const P = plan.split(' ').map(x => [x[0], +x.slice(1)]); let end = road.length ? road.at(-1).to : 0;
-  while (end < s + 200) { const i = road.length, [k, n] = P[i % P.length], r = Math.sin(i * 12.9898 + 4.1) * 43758.5453, to = end + n * (.8 + .4 * (r - Math.floor(r))); road.push({ k, to }); end = to; }
+  while (end < s + 200) { const i = road.length, [k, n] = P[i % P.length], r = Math.sin(i * 12.9898 + 4.1) * 43758.5453, to = end + n * LONG[k] * (.8 + .4 * (r - Math.floor(r))); road.push({ k, to }); end = to; }
   let i = 0; while (road[i].to - s < -40) i++; // o que ficou lá na espuma já não aparece
   sec.m0 = KIND[road[i].k].m; let v = KIND[road[i].k].v; sec.now = road[i].k; sec.next = ''; sec.gap = 99;
   for (let j = 0; j < EDGES; j++) {

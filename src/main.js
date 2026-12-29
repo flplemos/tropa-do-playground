@@ -221,7 +221,7 @@ const GUIDE = [
   ['Atrasar no tubo', 'Dentro do tubo, segura [↓]', 'Dentro do tubo, segura [Atrasar]', 'De front encosta a mão na parede, de back segura a borda. Te deixa mais fundo; solta antes de a espuma te pegar.'],
   ['Batida', 'Sobe reto e vira um pouco antes do lip', 'Sobe reto e vira um pouco antes do lip', 'A prancha passa do lip e volta de bico pra baixo.'],
   ['Rasgada', 'Crava a borda no alto da parede', 'Crava a borda no alto da parede', 'Vira antes de encostar no lip e joga água.'],
-  ['Cutback Roundhouse', 'Lá na frente, vira de volta pra espuma e depois vira pro outro lado', 'Lá na frente, vira de volta pra espuma e depois vira pro outro lado', 'Fecha com uma batida na espuma.'],
+  ['Cutback Roundhouse (o 8)', 'Puxa a rasgada ou o cutback e continua segurando', 'Puxa a rasgada ou o cutback e continua segurando', 'Ele volta pra espuma, sobe pro lip de novo e vira na direção da onda. Soltou no meio, sai pela base.'],
   ['Hang Ten (só no longboard)', 'Na parede, segura [↑]', 'Na parede, segura [Bico]', 'Anda até o bico. Lá, vira pro lado contrário do marcador pra não cair. Solta pra voltar e ganhar os pontos.'],
   ['Floater', 'Só a direção', 'Só a direção', 'Chega no lip na diagonal, sem virar forte.'],
   ['Aéreo', 'Só a direção', 'Só a direção', 'Chega voando no lip e passa direto, ou vira só em cima dele. Na diagonal sai mais fácil.'],

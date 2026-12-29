@@ -49,12 +49,12 @@ const REST = Object.fromEntries(BONES.map(([n, a, b, f]) => { const d = V().subV
 // Braços: giram pelo ombro e pelo cotovelo, sempre presos ao tronco. [para fora, para cima, para a frente do peito, dobra do cotovelo em graus].
 // "Para a frente" nunca é negativo: a mão não passa para trás do corpo. Primeiro o braço da frente, depois o de trás
 const ARMS = {
-  trim: [[.36, -.84, .42, 30], [.46, -.84, .22, 36]], // na linha: caídos e soltos, a da frente perto do joelho
-  low: [[.64, -.50, .56, 28], [.50, -.80, .32, 30]], // cavada: a da frente aponta o caminho e a de trás desce para a água
-  lowB: [[.74, -.50, .42, 30], [.48, -.76, .42, 38]],
-  cut: [[.60, -.50, .55, 38], [.42, -.78, .46, 38]], // cutback de frente para a onda: a da frente abre, a de trás desce na frente do corpo
-  rasg: [[.74, .56, .30, 26], [.08, -.80, .58, 24]], // rasgada: a da frente sobe e a de trás cruza baixo, perto do joelho
-  cutB: [[.72, -.46, .50, 28], [.78, -.36, .38, 34]], // cutback de costas para a onda
+  trim: [[.46, -.74, .48, 44], [.60, -.72, .28, 46]], // na linha: caídos e soltos, a da frente perto do joelho
+  low: [[.72, -.28, .60, 40], [.72, -.52, .36, 44]], // cavada: a da frente aponta o caminho e a de trás desce para a água
+  lowB: [[.80, -.28, .48, 42], [.52, -.74, .34, 48]],
+  cut: [[.72, -.28, .58, 44], [.68, -.52, .46, 46]], // cutback de frente para a onda: a da frente abre, a de trás desce na frente do corpo
+  rasg: [[.88, -.02, .40, 28], [.08, -.80, .58, 24]], // rasgada: a da frente abre na altura do ombro e a de trás cruza baixo, perto do joelho
+  cutB: [[.78, -.28, .50, 42], [.80, -.28, .40, 44]], // cutback de costas para a onda
   junto: [[.56, -.48, .60, 44], [.50, -.70, .48, 44]], // rasgada: cotovelos perto do corpo, os braços giram junto com o tronco
   asa: [[.82, -.20, .50, 26], [.90, .16, .34, 30]], // batida e rasgada de costas: peito para a água e braços abertos
   float: [[.88, -.02, .40, 30], [.92, .06, .30, 34]], // floater: abertos, equilibrando em cima do lip
@@ -292,7 +292,7 @@ export class Surfer {
     const f = _a.copy(s.fwd).normalize(), u = _b.copy(s.up).addScaledVector(f, -s.up.dot(f)).normalize(), r = _c.crossVectors(f, u);
     this.fy = f.y; this.ry = r.y; this.qT.setFromRotationMatrix(_m.makeBasis(f, u, r));
     this.qT.multiply(_q.setFromAxisAngle(_x.set(0, 1, 0), -sl * .95)) // rabeta escorrega na rasgada
-      .multiply(_q.setFromAxisAngle(_x.set(1, 0, 0), lean * .58 + wet * Math.sin(T * 5.7 + 1) * .016)).multiply(_q.setFromAxisAngle(_x.set(0, 0, 1), .06 + this.po * -.05 + wet * Math.sin(T * 7.3) * .011));
+      .multiply(_q.setFromAxisAngle(_x.set(1, 0, 0), lean * .58 * (1 - .75 * (this.hsv || 0)) + wet * Math.sin(T * 5.7 + 1) * .016)).multiply(_q.setFromAxisAngle(_x.set(0, 0, 1), .06 + this.po * -.05 + wet * Math.sin(T * 7.3) * .011));
     if (gb > .001) this.qT.multiply(_q.setFromAxisAngle(_x.set(1, 0, 0), sg * (.42 * gI + .36 * gS + .08 * gD))).multiply(_q.setFromAxisAngle(_x.set(0, 0, 1), .06 * gI + .16 * gS + .2 * gD)); // grab: a borda sobe até a mão
     if (s.snap) this.q.copy(this.qT); else this.q.slerp(this.qT, 1 - Math.exp(-dt * 16));
     const o = this.board; o.quaternion.copy(this.q); o.position.copy(s.pos); this.rest(dt, s); const Q = o.quaternion;
@@ -301,7 +301,8 @@ export class Surfer {
     const at = (x, y, z) => V().copy(o.position).addScaledVector(F, x * S).addScaledVector(BU, y * S).addScaledVector(side, z * S);
     const U = this.U.copy(BU).lerp(UP, .3 - .14 * gb + .3 * Math.max(0, sg * side.y) * (1 - gb) * (1 - tb) * (1 - Math.min(1, s.air * 2)) * Math.max(0, 1 - Math.abs(lean) * 1.6)).addScaledVector(side, lean * .30).normalize(), toe = V().copy(side).multiplyScalar(-sg); // toe = lado dos dedos do pé
     const dk = damp('dk', s.duck && !s.stand ? 1 : 0, 17), dkF = sg > 0 ? dk : 0, dkB = sg < 0 ? dk : 0; // atrasando no tubo: de frente, um toque da mão de trás na parede; de costas, segura a borda
-    if (tb > .01) { const an = BU.angleTo(UP), hi = 1 - THREE.MathUtils.smoothstep(BU.y, .1, .5), go = Math.min(.85, an * (.35 * hi + .62 * dkF * THREE.MathUtils.smoothstep(BU.y, .15, .6))) * tb; if (an > .05) U.applyAxisAngle(_x.crossVectors(BU, UP).normalize(), go).normalize(); } // no tubo o corpo fica de pé ao lado da parede, em vez de sair deitado dela; quanto mais alto na onda, mais isso conta
+    const hs = this.hsv = THREE.MathUtils.clamp(damp('hs', s.state === 'house' ? 1 : 0, 9), 0, 1); if (hs > .01) U.lerp(UP, (sg < 0 ? .6 : .8) * hs * (1 - Math.max(0, BU.y))).normalize(); // batida do oito: a parede está em pé, o corpo procura ficar por cima da prancha
+    if (tb > .01) { const an = BU.angleTo(UP), hi = 1 - THREE.MathUtils.smoothstep(BU.y, .1, .5), go = Math.min(.85, an * (.35 * hi + .62 * dkF * THREE.MathUtils.smoothstep(BU.y, .15, .6) + .42 * dkB)) * tb; if (an > .05) U.applyAxisAngle(_x.crossVectors(BU, UP).normalize(), go).normalize(); } // no tubo o corpo fica de pé ao lado da parede, em vez de sair deitado dela; quanto mais alto na onda, mais isso conta
     // peso do corpo: cada tranco da prancha comprime o joelho e balança tronco e braços, que voltam como mola
     const hh = Math.min(.034, Math.max(.004, dt)), w = this.sw, wv = this.swv;
     if (s.snap || !this.pp) { this.pp = (this.pp || V()).copy(s.pos); this.vel.set(0, 0, 0); w.set(0, 0, 0); wv.set(0, 0, 0); this.lag.set(0, 0, 0); }
@@ -329,14 +330,16 @@ export class Surfer {
     const snp = damp('snp', this.topT ? Math.max(THREE.MathUtils.smoothstep(sl, .06, .3), bat, .85 * THREE.MathUtils.smoothstep(this.arc, .02, .14) * THREE.MathUtils.smoothstep(Math.abs(lean), .3, .7)) * Math.min(1, Math.abs(lean) * 1.6) : 0, 18), flo = damp('flo', s.state === 'float' ? 1 : 0, 9), fs = lean * sg > 0 ? 1 : 0; // fs: curva para o calcanhar (de frente para a onda)
     // força da curva: um toquinho mal mexe nos braços; só a curva puxada de verdade abre, e devagar
     const pull = damp('pull', THREE.MathUtils.smoothstep(Math.abs(lean), .22, .95), 7);
-    const heel = V().copy(toe).negate();
+    const heel = V().copy(toe).negate(), hB = sg < 0 ? THREE.MathUtils.clamp(-lean * 1.4, 0, 1) * (1 - tb) * (1 - .8 * hs) : 0; // hB: cavando de costas, a curva é no calcanhar e o corpo cai para dentro dela
     const run = damp('run', calm * (1 - st), 9), po = this.po; // na linha, acelerando: agachado, peito para o bico; o embalo comprime e estica
-    const pel = V().copy(fF).lerp(fB, .5 + this.wgt * (1 - ns)).addScaledVector(U, (Math.max(.64, .80 - this.cmp * .7 - cr * .13 - run * .09 - pig * .1 - sl * .04 + st * .05 - Math.min(1, s.air) * .1) - .05 * gb + bob) * B).addScaledVector(side, (tw * .055 + bat * .03) * B).addScaledVector(toe, st * .09 * B).addScaledVector(toe, (-.07 - cr * .09) * B).addScaledVector(F, -cr * .03);
+    const pel = V().copy(fF).lerp(fB, .5 + this.wgt * (1 - ns)).addScaledVector(U, (Math.max(.60, .75 - this.cmp * .7 - cr * .15 - run * .07 - pig * .1 - sl * .04 + st * .05 - Math.min(1, s.air) * .1) - .05 * gb + bob) * B).addScaledVector(side, (tw * .055 + bat * .03) * B).addScaledVector(toe, st * .09 * B).addScaledVector(toe, (-.07 - cr * .09) * B).addScaledVector(F, -cr * .03);
     pel.addScaledVector(U, (w.y + po * (.05 + run * .06) + ns * .05 + go * .07 + Math.abs(stp) * .025) * B * fr).addScaledVector(F, (w.x * .6 + Math.sin(T * .9) * .018 + nb * .13 - tip * .05) * B * fr).addScaledVector(side, w.z * .5 * B * fr);
     if (sup) { pel.lerp(at(-.52, .40, 0), sup); fF.lerp(at(-1.33, .47, .085 * sg), sup); fB.lerp(at(-1.29, .52, -.085 * sg), sup); } // Superman: corpo esticado atrás da prancha
+    const tB = sg < 0 ? THREE.MathUtils.clamp(lean * 2.2, 0, 1) * (1 - tb) * (1 - st) : 0; pel.addScaledVector(toe, .2 * tB * B); // de costas virando para baixo a curva é nos dedos: o quadril entra junto, sem atrasar
+    pel.addScaledVector(toe, -.1 * pig * B); // de costas no tubo o quadril fica do lado da parede
     // tronco aberto para a frente da prancha, girando junto com a curva
     const open = (sg > 0 ? .62 : .82) + tb * .12, cd = mixv(toe, Math.cos(open), F, Math.sin(open) + .45 * snp * (1 - bat), side, tw * (.42 + .2 * snp * fs) + bat * Math.sign(tw || 1) * .45, F, sl * -.12);
-    const tor = mixv(U, 1, toe, .05 + cr * .34 + gI * .3 + gS * .3 + gD * .12 + pig * .6 - st * .2, F, -st * .12 + .14 + cr * .14 + gS * .16 - gI * .06 + gD * .5, F, run * (.34 - po * .16), toe, run * .1, side, tw * .2 + w.z * 1.7, F, w.x * 1.7 + Math.sin(T * 1.3) * .025, toe, -w.y * .9, F, nb * .8 - tip * .16).normalize();
+    const tor = mixv(U, 1, toe, (.05 + cr * .34) * (1 - 1.5 * hB) + gI * .3 + gS * .3 + gD * .12 + pig * .22 - st * .2, F, -st * .12 + .14 + cr * .14 + gS * .16 - gI * .06 + gD * .5, F, run * (.34 - po * .16), toe, run * .1 * (1 - hB), F, pig * .3, side, tw * (.2 + .22 * hB) + w.z * 1.7, F, w.x * 1.7 + Math.sin(T * 1.3) * .025, toe, -w.y * .9, F, nb * .8 - tip * .16).normalize();
     // rasgada em duas fases: puxa para inverter e depois desinverte, passando pelos quadros RASG conforme a direção da prancha
     const wn0 = V().copy(s.up).normalize(), dn = V().crossVectors(_x.set(1, 0, 0), wn0), dir = Math.atan2(s.fwd.dot(dn), s.fwd.x), rz = this.rasg(dt, s, dir, lean, bat, tb, damp), K = keyAt(sg > 0 ? RASG : RASGB, this.rz.p), kv = a => mixv(F, a[0], UP, a[1], toe, a[2], BU, a[3] || 0);
     if (rz > .001) { const h = K[0]; pel.lerp(at(h[0] + mid + .23, (h[1] + .08) * hk, 0).addScaledVector(toe, h[2]).addScaledVector(UP, h[3] + w.y * B), rz); tor.lerp(kv(K[1]).normalize(), rz).normalize(); cd.lerp(kv(K[2]).normalize(), rz); }
@@ -350,7 +353,7 @@ export class Surfer {
     const rail = (x, sd) => { const zz = curve(this.bd.W, THREE.MathUtils.clamp((x * S - shift(this.bd)) / (this.bd.len * S) + .5, 0, 1)); return [at(x, .1, sd * (zz + .02)), mixv(BU, -1, side, -sd * .06)]; }, both = kind === 'Double Grab' || sup > 0;
     // a mão leva um tempinho para chegar na borda e para soltar, sempre na mesma cadência
     const reach = (i, go) => this.hs[i] = THREE.MathUtils.clamp(damp('h' + i, go * 1.03, 13), 0, 1), ga = s.grab > .4 ? 1 : 0;
-    const holds = [[reach(0, both || kind === 'Slob' ? ga : 0), ...(sup ? rail(.31, sg) : both ? rail(xF + .1, sg) : rail(xF + .17, -sg))], [reach(1, both || kind === 'Indy' ? ga : pig > .5 ? 1 : 0), ...(sup ? rail(.31, -sg) : rail(mid - .06, -sg))]];
+    const holds = [[reach(0, both || kind === 'Slob' ? ga : 0), ...(sup ? rail(.31, sg) : both ? rail(xF + .1, sg) : rail(xF + .17, -sg))], [reach(1, both || kind === 'Indy' ? ga : pig > .5 ? 1 : 0), ...(sup ? rail(.31, -sg) : pig > .1 ? rail(xF - .16, -sg) : rail(mid - .06, -sg))]];
     if (sg > 0) { // mão na parede: o ponto da água ao lado do ombro de trás, um pouco para a rabeta
       const w = reach(2, dk * (1 - THREE.MathUtils.smoothstep(this.gap || 0, 2, 2.6))); this.touch = 0; if (dk < .01) this.gap = 0; if (dk > .01) { const sh = this.jp.shL, p = V().copy(sh).addScaledVector(F, (-.12 - .5 * Math.max(0, .85 - (this.gap || .85))) * B).addScaledVector(toe, .3 * B).addScaledVector(U, -.34 * B); this.water(p, _hf, null); p.copy(_hf.pos).addScaledVector(_hf.normal, -.02); const d = p.clone().sub(sh), l = d.length(), mx = (LEN.up + LEN.fore) * hk * .95; if (l > mx) p.copy(sh).addScaledVector(d.normalize(), mx); this.touch = l < mx * 1.08 ? w : 0; this.gap = this.gap ? this.gap + (l / mx - this.gap) * (1 - Math.exp(-hh * 14)) : l / mx; holds[1] = [Math.max(w, holds[1][0]), p, mixv(F, -.9, _hf.normal, -.2), .55]; }
     }
@@ -370,6 +373,9 @@ export class Surfer {
     pel.sub(pel0); pel.copy(loc2('gp', pel, 34)).add(pel0); tor.sub(tor0); loc2('gt', tor, 34).add(tor0).normalize(); turnC(damp('gy', yaw, 30));
     for (let it = 0; it < 4; it++) for (const [i, m] of [[0, sg], [1, -sg]]) { const p = holds[i][1], w = holds[i][0] * (holds[i][3] ?? 1); if (w < .01) continue; const d = _x.copy(p).sub(shAt(m)), far = d.length() - (LEN.up + LEN.fore) * hk * .985; if (far > 0) pel.addScaledVector(d.normalize(), far * w * w * w); } // a sobrinha que faltar, o corpo acompanha a mão
     const hd0 = mixv(toe, .84, F, .5, side, lean * .16 + tw * .16); if (sup) { hd0.lerp(mixv(U, -1), sup * .97); hd0.addScaledVector(hU, -hd0.dot(hU)).normalize(); }
+    // base de surf: na onda o joelho nunca estica todo
+    { const w = (1 - sup) * (1 - gb) * (1 - st) * (1 - Math.min(1, ns * 4)) * (1 - Math.min(1, s.air)), hx = V().crossVectors(hd0, hU).normalize(), mx = (LEN.thigh + LEN.shin) * hk * .915;
+      if (w > .01) for (let it = 0; it < 3; it++) for (const m of [1, -1]) { const d = (m === sg ? fF : fB).clone().sub(mixv(pel, 1, hx, m * .088 * B, hU, -.04 * B)), l = d.length(); if (l > mx) pel.addScaledVector(d, (l - mx) / l * w); } }
     this.bone('hips', pel, hU, hd0);
     const sp = mixv(pel, 1, hU, .065 * B), ch = mixv(sp, 1, tor, .155 * B), nk = mixv(ch, 1, tor, .31 * B);
     this.bone('spine', sp, mixv(hU, .4, tor, .6), mixv(hd0, .5, cd, .5)); this.bone('chest', ch, tor, cd);
@@ -378,6 +384,8 @@ export class Surfer {
     // que curva é essa? decide quando ela começa: para baixo (cutback, batida, rasgada) ou para cima (cavada), e conta o quanto já girou
     { const d = Math.abs(lean) < .16 ? 0 : Math.sign(lean); if (d !== this.turnD) { this.turnD = d; if (d) { this.arc = 0; this.topT = F.x > -.2 ? d > 0 : this.fy > (d < 0 ? -.1 : .1); } if (bat > .5) this.topT = true; // indo para a frente, virar para baixo é curva de cima e virar para cima é cavada; voltando para a espuma, vale se está subindo
       } this.arc += d ? dt * Math.min(1, Math.abs(lean) * 1.2) : 0; }
+    // pressão da invertida: cresce com o tranco do tronco e solta devagar. Toque leve quase não conta
+    { const x = s.snap ? 0 : THREE.MathUtils.smoothstep(Math.abs(this.twv), 1.1, 4.2) * Math.sign(this.twv), p = this.press || 0; this.press = s.snap ? 0 : p + (x - p) * (1 - Math.exp(-dt * (Math.abs(x) > Math.abs(p) || x * p < 0 ? 11 : 5.5))); }
     const reach0 = Math.max(holds[0][0], holds[1][0]), o3 = V(), e = V(), hx = V().crossVectors(hd0, hU).normalize();
     for (const [n, m] of [['R', 1], ['L', -1]]) {
       const isF = m === sg; // direito na frente = goofy
@@ -394,14 +402,19 @@ export class Surfer {
       if (this.topT) { blend(toeS ? ARMS.cutB : ARMS.cut, wl); blend(ARMS.junto, wl * snp * (1 - bat)); blend(toeS ? ARMS.asa : ARMS.rasg, wl * snp * bat); } else blend(toeS ? ARMS.low : ARMS.lowB, wl);
       blend(ARMS.tube, tb); blend(ARMS.air, Math.min(1, s.air) * (1 - (this.topT ? wl * snp : 0))); blend(ARMS.float, flo); blend(ARMS.stand, st);
       g[1] += Math.sin(T * 1.7 + m) * .02 + po * (.05 + run * .16) + ns * .16 + (isF ? -1 : 1) * nb * .35 - THREE.MathUtils.clamp(lg.y, -.1, .1) * .8;
+      // braço vivo: acompanha o embalo, chega depois do tronco nas trocas de curva e equilibra sozinho na linha
+      { const a = (1 - rz) * (1 - dk) * (1 - st) * (1 - Math.min(1, s.air * 2)) * (1 - Math.max(holds[0][0], holds[1][0])), sw = THREE.MathUtils.clamp(this.twv * .12, -.45, .45), k = isF ? 1 : -1;
+        const fl = (1 - dk) * (1 - st) * (1 - Math.min(1, s.air * 2)) * (1 - Math.max(holds[0][0], holds[1][0])) * (1 - rz * .65), j = this.press * side.dot(sx) * m, out = Math.max(0, -j) * (isF ? 1 : .6), inn = Math.max(0, j); // o braço que fica para trás abre; o que vai na frente é apertado contra o corpo
+        g[0] += fl * (out * .32 - inn * .14); g[1] += fl * (out * .24 - inn * .12); g[2] += fl * (inn * .26 - out * .12); g[3] += fl * (inn * 16 - out * 8);
+        g[0] += a * (Math.sin(T * 1.25 + m * 1.3) * .06 + Math.abs(sw) * .45); g[1] += a * (Math.sin(T * 2.1 + m * 1.4) * .06 + po * (isF ? .20 : -.14) + Math.abs(sw) * .5); g[2] += a * (k * (sw * .7 + po * .22) + Math.sin(T * 1.7 + m) * .05); g[3] += a * (Math.sin(T * 1.9 + m * 2) * 5 + po * k * 14); if (a > .5) g[1] = Math.min(g[1], .02); }
       const fg = Math.min(1, s.air * 2) * holds[1 - ai][0] * (1 - holds[ai][0]) * (sup ? 0 : 1);
       if (fg > .01) { const o = isF ? mixv(sx, m * .75, F, .45, UP, .2, cd, .2).normalize() : mixv(sx, m * .8, UP, .7, BU, .25, cd, .1).normalize(), w = fg * fg * (3 - 2 * fg); [m * o.dot(sx), o.dot(tor), Math.max(-.3, o.dot(cd)), isF ? 34 : 42].forEach((v, i) => { g[i] += (v - g[i]) * w; }); } // braço livre do grab: abre para o alto, do lado oposto, equilibrando
       if (fg > .01) { const l = Math.hypot(g[0], g[1], g[2]) || 1, c = (g[0] * h.x + g[1] * h.y + g[2] * h.z) / l, v = (isF ? THREE.MathUtils.smoothstep(-c, -.6, .3) * fg : 0), up = o3.copy(UP).multiplyScalar(.9).addScaledVector(BU, .5).addScaledVector(sx, m * .5); g[0] = g[0] / l + v * 1.6 * m * up.dot(sx); g[1] = g[1] / l + v * 1.6 * up.dot(tor); g[2] = g[2] / l + v * 1.6 * up.dot(cd); } // se está longe do alvo, vai por fora e por cima
       if (rz > .01) { const o = keyAt(RARM, this.rz.p)[ai]; o.forEach((v, i) => { g[i] += (v - g[i]) * rz; }); } // rasgada: braços do quadro atual
-      if (dk > .01 && isF) { const o = (sg > 0 ? mixv(F, .55, tor, -.75, toe, .35) : mixv(F, .75, heel, .25, tor, -.35)).normalize(); [m * o.dot(sx), o.dot(tor), o.dot(cd), sg > 0 ? 34 : 32].forEach((v, i) => { g[i] += (v - g[i]) * dk; }); } // braço livre: de frente, dobrado apontando a saída; de costas, aberto para a parede
+      if (dk > .01 && isF) { const o = (sg > 0 ? mixv(F, .55, tor, -.75, toe, .35) : mixv(heel, .5, UP, -.2, F, .6)).normalize(); [m * o.dot(sx), o.dot(tor), o.dot(cd), sg > 0 ? 34 : 32].forEach((v, i) => { g[i] += (v - g[i]) * dk; }); } // braço livre: de frente, dobrado apontando a saída; de costas, aberto para a parede
       // chega no alvo sem passar do ponto e com velocidade de braço de gente; o de trás vem um pouco depois
       if (s.snap) { h.set(g[0], g[1], g[2]).normalize(); hv.set(0, 0, 0); this.flex[ai] = g[3]; }
-      else { const slow = (1 - bat) * (1 - Math.min(1, s.air * 2)) * (1 - Math.max(reach0, dk)), wn = (isF ? 10.5 : 8.5) - 2 * slow + fg * (isF ? 14 : 18); for (let i = 0; i < 2; i++) { const t = hh / 2; hv.addScaledVector(_x.set(g[0], g[1], g[2]).normalize().sub(h), wn * wn * t).multiplyScalar(1 / (1 + 2 * wn * t)).clampLength(0, 4.6 - 2.4 * slow + fg * 8); _y.copy(h).normalize(); h.addScaledVector(hv, t).normalize(); const an = _y.angleTo(h), mxA = (7 + fg * 5) * t; if (an > mxA) h.copy(_y.lerp(h, mxA / an)).normalize(); } this.flex[ai] += (g[3] - this.flex[ai]) * (1 - Math.exp(-hh * 7)); }
+      else { const slow = (1 - bat) * (1 - Math.min(1, s.air * 2)) * (1 - Math.max(reach0, dk)), wn = (isF ? 10.5 : 8.5) - 2 * slow + fg * (isF ? 14 : 18); for (let i = 0; i < 2; i++) { const t = hh / 2; hv.addScaledVector(_x.set(g[0], g[1], g[2]).normalize().sub(h), wn * wn * t).multiplyScalar(1 / (1 + 2 * wn * t)).clampLength(0, 4.6 - .8 * slow + fg * 8); _y.copy(h).normalize(); h.addScaledVector(hv, t).normalize(); const an = _y.angleTo(h), mxA = (7 + fg * 5) * t; if (an > mxA) h.copy(_y.lerp(h, mxA / an)).normalize(); } this.flex[ai] += (g[3] - this.flex[ai]) * (1 - Math.exp(-hh * 7)); }
       const ud = mixv(sx, m * h.x, tor, h.y, cd, h.z).normalize();
       const bd2 = mixv(cd, 1, tor, .45, sx, -m * .15); bd2.addScaledVector(ud, -bd2.dot(ud)).normalize(); // o cotovelo só dobra para a frente e para cima
       const fx = this.flex[ai] * Math.PI / 180, el = mixv(sh, 1, ud, LEN.up * hk), hand = mixv(el, 1, ud, Math.cos(fx) * LEN.fore * hk, bd2, Math.sin(fx) * LEN.fore * hk), hd = mixv(hand, 1, el, -1).normalize();
